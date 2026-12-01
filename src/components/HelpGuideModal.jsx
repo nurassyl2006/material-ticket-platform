@@ -35,7 +35,7 @@ export const HelpGuideModal = ({ isOpen, onClose, onOpenNewTicket }) => {
   const { lang, role, registeredUsers } = useApp();
 
   // Default to staff tab for operational workers, or requester tab for teachers/parents/guests
-  const isStaffRole = ['it_support', 'cleaning', 'engineer', 'storage_manager', 'workerA', 'facilities_manager'].includes(role);
+  const isStaffRole = ['it_support', 'cleaning', 'cleaning_head', 'engineer', 'head_engineer', 'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager'].includes(role);
   const canEditContacts = role === 'director' || role === 'admin';
   const [activeGuideTab, setActiveGuideTab] = useState(isStaffRole ? 'staff' : 'requester');
   const [isEditingContact, setIsEditingContact] = useState(false);

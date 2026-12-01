@@ -436,6 +436,7 @@ export const AuthScreen = () => {
                   { roleName: lang === 'ru' ? 'Директор' : lang === 'kk' ? 'Директор' : 'Director', email: 'director@school.edu', pwd: 'admin123', color: '#818cf8' },
                   { roleName: lang === 'ru' ? 'Главный инженер' : lang === 'kk' ? 'Бас инженер' : 'Main Engineer', email: 'engineer@school.edu', pwd: 'engineer123', color: '#f97316' },
                   { roleName: lang === 'ru' ? 'Завскладом' : lang === 'kk' ? 'Қойма меңгерушісі' : 'Head of Storage', email: 'storage@school.edu', pwd: 'storage123', color: '#fbbf24' },
+                  { roleName: lang === 'ru' ? 'Канцелярия' : lang === 'kk' ? 'Кеңсе тауарлары' : 'Stationery Manager', email: 'stationary@school.edu', pwd: 'stationary123', color: '#3b82f6' },
                   { roleName: lang === 'ru' ? 'Финансист' : lang === 'kk' ? 'Бас қаржыгер' : 'Head of Finance', email: 'finance@school.edu', pwd: 'finance123', color: '#10b981' },
                   { roleName: lang === 'ru' ? 'Менеджер АХО' : lang === 'kk' ? 'АХО менеджері' : 'Facilities', email: 'facilities@school.edu', pwd: 'facilities123', color: '#a78bfa' }
                 ].map(demo => (

@@ -243,6 +243,7 @@ app.post('/api/auth/login', (req, res) => {
 
     let normalizedKey = searchId;
     if (normalizedKey === 'storage@school.edu') normalizedKey = 'storage_manager';
+    if (normalizedKey === 'stationary@school.edu' || normalizedKey === 'stationery@school.edu') normalizedKey = 'stationary_manager';
     if (normalizedKey === 'cleaning.head@school.edu') normalizedKey = 'cleaning_head';
     if (normalizedKey === 'admin' || normalizedKey === 'director@school.edu') normalizedKey = 'director';
 
@@ -261,6 +262,7 @@ app.post('/api/auth/login', (req, res) => {
          OR ((role = 'it_support' OR roleKey = 'it_support' OR id = 'usr-it1') AND LOWER(?) IN ('it', 'it_support', 'it.support@school.edu', 'it@school.edu', 'head of it'))
          OR ((role = 'finance' OR roleKey = 'finance' OR id = 'usr-fin1') AND LOWER(?) IN ('finance', 'finance@school.edu', 'accountant', 'head of finance'))
          OR ((role = 'storage_manager' OR roleKey = 'storage_manager' OR id = 'usr-w1') AND LOWER(?) IN ('storage', 'storage@school.edu', 'storage_manager', 'head of storage'))
+         OR ((role = 'stationary_manager' OR roleKey = 'stationary_manager' OR id = 'usr-stat1') AND LOWER(?) IN ('stationary', 'stationery', 'stationary@school.edu', 'stationery@school.edu', 'stationary_manager', 'stationery_manager', 'канцелярия'))
          OR (email = 'workera' AND LOWER(?) IN ('workera', 'worker a'))
          OR (email = 'workerb' AND LOWER(?) IN ('workerb', 'worker b'))
          OR (email = 'cleaning1' AND LOWER(?) IN ('cleaning1', 'cleaner 1', 'cleaner1'))
@@ -268,6 +270,7 @@ app.post('/api/auth/login', (req, res) => {
          OR (roleKey = 'facilities_manager' AND LOWER(?) IN ('facilities', 'facilities@school.edu', 'facilities_manager'))
     `).get(
       normalizedKey,
+      searchId,
       searchId,
       searchId,
       searchId,
@@ -321,6 +324,7 @@ app.post('/api/auth/login', (req, res) => {
       rawPassword === 'teacher123' ||
       rawPassword === 'engineer123' ||
       rawPassword === 'storage123' ||
+      rawPassword === 'stationary123' ||
       rawPassword === 'clean123' ||
       rawPassword === 'finance123' ||
       rawPassword === 'it123' ||
@@ -562,11 +566,12 @@ app.post('/api/tickets', (req, res) => {
 
     // Auto-create notification for staff and directors
     const notifId = `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const targetDept = newTicket.department === 'it' ? 'IT Specialist'
+    const targetDept = newTicket.department === 'it' || newTicket.department === 'it_helpdesk' ? 'IT Specialist'
       : newTicket.department === 'cleaning' ? 'Cleaning Staff'
-      : newTicket.department === 'facilities' ? 'Facilities Manager'
+      : newTicket.department === 'facilities' || newTicket.department === 'carpentry' ? 'Facilities Manager'
+      : newTicket.department === 'stationary' ? 'Stationery Manager'
       : newTicket.department === 'storage' ? 'Storage Manager'
-      : newTicket.department === 'engineering' ? 'Maintenance Engineer'
+      : newTicket.department === 'engineering' || newTicket.department === 'electrical' || newTicket.department === 'plumbing' ? 'Maintenance Engineer'
       : 'All';
 
     db.prepare(`
@@ -772,17 +777,20 @@ app.post('/api/tickets/:id/return-by-teacher', (req, res) => {
       WHERE id = ?
     `).run(now, updatedNotes, now, id);
 
-    // Notify storage manager and leadership
+    // Notify stationery or storage manager and leadership
     const notifId = `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const returnRecipient = (ticket.department === 'stationary' || ticket.category === 'stationary' || ticket.category === 'stationary_loan')
+      ? 'Stationery Manager'
+      : 'Storage Manager';
     db.prepare(`
       INSERT INTO notifications (id, recipientName, ticketId, title, message, status, read, createdAt)
       VALUES (?, ?, ?, ?, ?, ?, 0, ?)
     `).run(
       notifId,
-      'Storage Manager',
+      returnRecipient,
       id,
       'Equipment Return Awaiting Confirmation',
-      `${ticket.teacherName || 'Teacher'} has returned "${ticket.itemTitle}". Please inspect and confirm receipt in warehouse.`,
+      `${ticket.teacherName || 'Teacher'} has returned "${ticket.itemTitle}". Please inspect and confirm receipt.`,
       'returned_by_teacher',
       now
     );

@@ -36,7 +36,7 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
   const canSilentDelete = role === 'director' || role === 'admin';
   const staffScope = getStaffManagementScope(role, currentUser);
 
-  const hasDailyDigestAccess = canAccessDailyDigestFn ? canAccessDailyDigestFn(role) : (['director', 'admin', 'engineer', 'head_engineer', 'storage_manager', 'workerA', 'facilities_manager', 'finance', 'accountant', 'cleaning_head', 'cleaning', 'it_support'].includes(role));
+  const hasDailyDigestAccess = canAccessDailyDigestFn ? canAccessDailyDigestFn(role) : (['director', 'admin', 'engineer', 'head_engineer', 'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager', 'finance', 'accountant', 'cleaning_head', 'cleaning', 'it_support'].includes(role));
 
   // Scoped tickets that this user is authorized/related to see
   const scopedTickets = appScopedTickets || [];
@@ -62,10 +62,11 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
   // Department specific stats based on scoped tickets
   const itTickets = scopedTickets.filter(t => resolveDepartment(t.department).id === 'it_helpdesk');
   const cleaningTickets = scopedTickets.filter(t => resolveDepartment(t.department).id === 'cleaning');
+  const stationaryTickets = scopedTickets.filter(t => resolveDepartment(t.department).id === 'stationary');
   const storageTickets = scopedTickets.filter(t => resolveDepartment(t.department).id === 'storage');
   const facilitiesTickets = scopedTickets.filter(t => ['carpentry', 'event_prep', 'grounds'].includes(resolveDepartment(t.department).id));
   const engineeringTickets = scopedTickets.filter(t => ['electrical', 'plumbing', 'carpentry'].includes(resolveDepartment(t.department).id));
-  const financeTickets = scopedTickets.filter(t => Number(t.purchaseCost) > 0 || t.status === 'purchasing' || t.handledAction === 'purchased' || resolveDepartment(t.department).id === 'storage');
+  const financeTickets = scopedTickets.filter(t => Number(t.purchaseCost) > 0 || t.status === 'purchasing' || t.handledAction === 'purchased' || ['storage', 'stationary'].includes(resolveDepartment(t.department).id));
 
   // Weekly Metrics (Current week: Monday to Sunday)
   const weekMetrics = React.useMemo(() => {
@@ -137,7 +138,10 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
     if (role === 'engineer') {
       return lang === 'ru' ? 'Главный инженер • Ежедневный операционный контроль' : lang === 'kk' ? 'Бас инженер • Күнделікті операциялық бақылау' : 'Main Engineer Daily Ticket & Maintenance Intelligence';
     }
-    if (role === 'storage_manager' || role === 'workerA') {
+    if (role === 'stationary_manager') {
+      return lang === 'ru' ? 'Менеджер по канцелярии • Ежедневный контроль заявок' : lang === 'kk' ? 'Кеңсе тауарлары менеджері • Күнделікті бақылау' : 'Stationery & Supplies Daily Operations Intelligence';
+    }
+    if (role === 'storage_manager' || role === 'workerA' || role === 'workerB') {
       return lang === 'ru' ? 'Заведующий складом • Ежедневный контроль заявок' : lang === 'kk' ? 'Қойма меңгерушісі • Күнделікті өтінімдерді бақылау' : 'Storage & Warehouse Daily Operations Intelligence';
     }
     if (role === 'finance' || role === 'accountant') {
@@ -150,7 +154,13 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
   }, [role, lang]);
 
 
-  const lowStockItems = inventory.filter(item => item.quantity <= item.minLevel);
+  const lowStockItems = inventory.filter(item => {
+    if (item.quantity > item.minLevel) return false;
+    if (role === 'stationary_manager') {
+      return ['stationary', 'stationary_loan'].includes(item.category);
+    }
+    return true;
+  });
   const activeFurnitureMoves = facilitiesTickets.filter(t => t.moveDetails && t.status !== 'completed');
 
   const openNewRequestForDept = (dept = 'it_helpdesk') => {
@@ -492,7 +502,59 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
             </div>
           </div>
 
-          {/* 4. Stationery & Warehouse Supplies */}
+          {/* 4. Stationery & Classroom Supplies */}
+          <div
+            onClick={() => openNewRequestForDept('stationary')}
+            style={{
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-color)',
+              borderTop: '4px solid #3b82f6',
+              borderRadius: '14px',
+              padding: '18px 20px',
+              cursor: 'pointer',
+              boxShadow: 'var(--shadow-depth-2)',
+              transition: 'all 0.18s ease',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: '14px'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.transform = 'translateY(-2px)';
+              e.currentTarget.style.borderColor = '#3b82f6';
+              e.currentTarget.style.boxShadow = 'var(--shadow-depth-8)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = 'translateY(0)';
+              e.currentTarget.style.borderColor = 'var(--border-color)';
+              e.currentTarget.style.boxShadow = 'var(--shadow-depth-2)';
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+              <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0 }}>
+                ✏️
+              </div>
+              <div>
+                <h4 style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-main)', margin: '0 0 3px 0' }}>
+                  {lang === 'ru' ? 'Канцелярия' : lang === 'kk' ? 'Кеңсе тауарлары' : 'Stationery & Paper'}
+                </h4>
+                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0, lineHeight: 1.4 }}>
+                  {lang === 'ru' ? 'Бумага А4, маркеры, ручки, папки, наборы на 1–2 урока' : lang === 'kk' ? 'А4 қағаз, маркерлер, папкалар, сабақ жинақтары' : 'A4 paper, markers, pens, folders, lesson loan kits'}
+                </p>
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
+              <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '500' }}>
+                {stationaryTickets.filter(t => t.status === 'in_progress' || t.status === 'pending').length} {lang === 'ru' ? 'активных заявок' : 'in progress'}
+              </span>
+              <span style={{ fontSize: '12px', fontWeight: '700', color: '#2563eb', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <span>{lang === 'ru' ? 'Заказать канцелярию' : lang === 'kk' ? 'Тапсырыс беру' : 'Order Stationery'}</span>
+                <ChevronRight size={14} />
+              </span>
+            </div>
+          </div>
+
+          {/* 5. General Warehouse Supplies */}
           <div
             onClick={() => openNewRequestForDept('storage')}
             style={{
@@ -526,10 +588,10 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
               </div>
               <div>
                 <h4 style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-main)', margin: '0 0 3px 0' }}>
-                  {lang === 'ru' ? 'Канцтовары и склад' : lang === 'kk' ? 'Кеңсе тауарлары мен қойма' : 'Supplies & Stationery'}
+                  {lang === 'ru' ? 'Общий склад' : lang === 'kk' ? 'Жалпы қойма' : 'General Warehouse'}
                 </h4>
                 <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0, lineHeight: 1.4 }}>
-                  {lang === 'ru' ? 'Маркеры, бумага А4, папки, расходные материалы' : lang === 'kk' ? 'Маркерлер, А4 қағаз, папкалар, қажетті заттар' : 'Whiteboard markers, copy paper, lesson supplies'}
+                  {lang === 'ru' ? 'Мебель со склада, маркетинг, хозтовары, вода, оборудование' : lang === 'kk' ? 'Жиһаз, маркетинг, шаруашылық тауарлары, жабдықтар' : 'Furniture, marketing, hygiene supplies, equipment'}
                 </p>
               </div>
             </div>
@@ -1306,7 +1368,65 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
         </div>
       )}
 
-      {(role === 'storage_manager' || role === 'workerA') && (
+      {role === 'stationary_manager' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
+          <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderLeft: '4px solid #3b82f6', borderRadius: '10px', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: 'var(--shadow-depth-2)' }}>
+            <div style={{ background: 'rgba(59, 130, 246, 0.12)', padding: '10px', borderRadius: '8px' }}>
+              <Package size={20} color="#2563eb" />
+            </div>
+            <div>
+              <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
+                {lang === 'ru' ? 'Заявки канцелярии' : lang === 'kk' ? 'Кеңсе өтінімдері' : 'Stationery Requests'}
+              </div>
+              <div style={{ fontSize: '20px', fontWeight: '700', color: 'var(--text-main)' }}>{stationaryTickets.length}</div>
+            </div>
+          </div>
+
+          <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderLeft: '4px solid #0284c7', borderRadius: '10px', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: 'var(--shadow-depth-2)' }}>
+            <div style={{ background: 'rgba(2, 132, 199, 0.12)', padding: '10px', borderRadius: '8px' }}>
+              <Clock size={20} color="#0284c7" />
+            </div>
+            <div>
+              <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
+                {lang === 'ru' ? 'Ожидают выдачи' : lang === 'kk' ? 'Берілуді күтуде' : 'Pending Issue'}
+              </div>
+              <div style={{ fontSize: '20px', fontWeight: '700', color: '#0284c7' }}>
+                {stationaryTickets.filter(t => t.status === 'pending' || t.status === 'in_progress' || t.status === 'purchasing').length}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderLeft: '4px solid #10b981', borderRadius: '10px', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: 'var(--shadow-depth-2)' }}>
+            <div style={{ background: 'rgba(16, 185, 129, 0.12)', padding: '10px', borderRadius: '8px' }}>
+              <CheckCircle2 size={20} color="#059669" />
+            </div>
+            <div>
+              <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
+                {lang === 'ru' ? 'Выдано и доставлено' : lang === 'kk' ? 'Берілді және жеткізілді' : 'Issued & Delivered'}
+              </div>
+              <div style={{ fontSize: '20px', fontWeight: '700', color: '#059669' }}>
+                {stationaryTickets.filter(t => t.status === 'completed' || t.status === 'delivered' || t.status === 'issued').length}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: '10px', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer', boxShadow: 'var(--shadow-depth-2)' }} onClick={() => setActiveTab('inventory')}>
+            <div style={{ background: 'rgba(59, 130, 246, 0.12)', padding: '10px', borderRadius: '8px' }}>
+              <Package size={20} color="#2563eb" />
+            </div>
+            <div>
+              <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
+                {lang === 'ru' ? 'Запасы канцелярии' : lang === 'kk' ? 'Кеңсе қоры' : 'Stationery Stock'}
+              </div>
+              <div style={{ fontSize: '14px', fontWeight: '600', color: '#2563eb', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                {lang === 'ru' ? 'Открыть каталог' : lang === 'kk' ? 'Каталогты ашу' : 'View Catalog'} <ChevronRight size={14} />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(role === 'storage_manager' || role === 'workerA' || role === 'workerB') && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
           <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderLeft: '4px solid #f59e0b', borderRadius: '10px', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: 'var(--shadow-depth-2)' }}>
             <div style={{ background: 'rgba(245, 158, 11, 0.12)', padding: '10px', borderRadius: '8px' }}>
@@ -1510,7 +1630,7 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
       </div>
 
       {/* Low Stock Warning Card */}
-      {['storage_manager', 'workerA', 'engineer', 'director', 'admin'].includes(role) && lowStockItems.length > 0 && (
+      {['storage_manager', 'stationary_manager', 'workerA', 'workerB', 'engineer', 'director', 'admin'].includes(role) && lowStockItems.length > 0 && (
         <div
           style={{
             padding: '14px 18px',

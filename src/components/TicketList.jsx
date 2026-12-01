@@ -85,14 +85,17 @@ export const TicketList = ({ onOpenNewTicket, initialSearchTerm = '' }) => {
     if (role === 'engineer' || role === 'head_engineer') {
       return allDepartments.filter(d => d.id === 'all' || d.id === 'plumbing' || d.id === 'electrical' || d.id === 'carpentry');
     }
-    if (role === 'storage_manager' || role === 'workerA') {
+    if (role === 'stationary_manager') {
+      return allDepartments.filter(d => d.id === 'all' || d.id === 'stationary');
+    }
+    if (role === 'storage_manager' || role === 'workerA' || role === 'workerB') {
       return allDepartments.filter(d => d.id === 'all' || d.id === 'storage' || d.id === 'other');
     }
     if (role === 'facilities_manager') {
       return allDepartments.filter(d => d.id === 'all' || d.id === 'carpentry' || d.id === 'event_prep' || d.id === 'grounds');
     }
     if (role === 'finance' || role === 'accountant') {
-      return allDepartments.filter(d => d.id === 'all' || d.id === 'storage' || d.id === 'admin' || d.id === 'other');
+      return allDepartments.filter(d => d.id === 'all' || d.id === 'storage' || d.id === 'stationary' || d.id === 'admin' || d.id === 'other');
     }
     if (role === 'teacher') {
       return allDepartments;
@@ -108,7 +111,8 @@ export const TicketList = ({ onOpenNewTicket, initialSearchTerm = '' }) => {
     if (role === 'cleaning' || role === 'cleaning_head') return 'cleaning';
     if (role === 'engineer' || role === 'head_engineer') return 'plumbing';
     if (role === 'facilities_manager') return 'carpentry';
-    if (role === 'storage_manager' || role === 'workerA') return 'storage';
+    if (role === 'stationary_manager') return 'stationary';
+    if (role === 'storage_manager' || role === 'workerA' || role === 'workerB') return 'storage';
     if (role === 'finance' || role === 'accountant') return 'storage';
     return 'all';
   });
@@ -128,7 +132,8 @@ export const TicketList = ({ onOpenNewTicket, initialSearchTerm = '' }) => {
     else if (role === 'cleaning' || role === 'cleaning_head') setDeptFilter('cleaning');
     else if (role === 'engineer' || role === 'head_engineer') setDeptFilter('plumbing');
     else if (role === 'facilities_manager') setDeptFilter('carpentry');
-    else if (role === 'storage_manager' || role === 'workerA') setDeptFilter('storage');
+    else if (role === 'stationary_manager') setDeptFilter('stationary');
+    else if (role === 'storage_manager' || role === 'workerA' || role === 'workerB') setDeptFilter('storage');
     else if (role === 'finance' || role === 'accountant') setDeptFilter('storage');
     else setDeptFilter('all');
   }, [role]);
@@ -305,9 +310,10 @@ export const TicketList = ({ onOpenNewTicket, initialSearchTerm = '' }) => {
     if (role === 'cleaning' || role === 'cleaning_head') return ['cleaning', 'grounds', 'event_prep', 'other'].includes(dept);
     if (role === 'engineer' || role === 'head_engineer') return ['plumbing', 'electrical', 'carpentry', 'engineering', 'facilities', 'grounds', 'event_prep', 'other'].includes(dept);
     if (role === 'facilities_manager') return ['carpentry', 'event_prep', 'grounds', 'facilities', 'plumbing', 'electrical', 'cleaning', 'storage', 'other'].includes(dept);
+    if (role === 'stationary_manager') return dept === 'stationary';
     if (role === 'storage_manager' || role === 'workerA' || role === 'workerB') return ['storage', 'other', 'event_prep', 'facilities'].includes(dept);
     if (role === 'security_head' || role === 'security') return ['security', 'other'].includes(dept);
-    if (role === 'finance' || role === 'accountant') return ['storage', 'admin', 'other'].includes(dept);
+    if (role === 'finance' || role === 'accountant') return ['storage', 'stationary', 'admin', 'other'].includes(dept);
     // Any custom operational staff role (non-requester)
     if (!['teacher', 'parent', 'guest'].includes(role)) return true;
     return false;
@@ -315,6 +321,9 @@ export const TicketList = ({ onOpenNewTicket, initialSearchTerm = '' }) => {
 
   const getProcessButtonLabel = (ticket) => {
     const deptId = resolveDepartment(ticket.department).id;
+    if (deptId === 'stationary') {
+      return lang === 'ru' ? '✏️ Выдать канцелярию' : lang === 'kk' ? '✏️ Кеңсе тауарларын беру' : '✏️ Issue Stationery';
+    }
     if (deptId === 'storage') {
       return lang === 'ru' ? '📦 Выдать / Доставить' : lang === 'kk' ? '📦 Қоймадан беру' : '📦 Issue / Deliver';
     }
@@ -346,7 +355,7 @@ export const TicketList = ({ onOpenNewTicket, initialSearchTerm = '' }) => {
               color: 'var(--text-muted)',
               fontWeight: '600'
             }}>
-              🔒 {t.auth.scopeLabel} {role === 'teacher' ? t.auth.onlyMyTickets : (role === 'it_support' ? t.auth.onlyIT : (role === 'cleaning' ? t.auth.onlyCleaning : (role === 'engineer' ? t.auth.onlyEngineering : ((role === 'finance' || role === 'accountant') ? (t.auth.onlyFinance || 'Finance & Procurement') : (role === 'storage_manager' ? t.auth.onlyStorage : (role === 'facilities_manager' ? t.auth.onlyFacilities : t.auth.allOperations))))))}
+              🔒 {t.auth.scopeLabel} {role === 'teacher' ? t.auth.onlyMyTickets : (role === 'it_support' ? t.auth.onlyIT : (role === 'cleaning' || role === 'cleaning_head' ? t.auth.onlyCleaning : (role === 'engineer' || role === 'head_engineer' ? t.auth.onlyEngineering : ((role === 'finance' || role === 'accountant') ? (t.auth.onlyFinance || 'Finance & Procurement') : (role === 'stationary_manager' ? (t.auth.onlyStationery || 'Stationery & Lesson Supplies') : (role === 'storage_manager' || role === 'workerA' || role === 'workerB' ? t.auth.onlyStorage : (role === 'facilities_manager' ? t.auth.onlyFacilities : t.auth.allOperations)))))))}
             </span>
           </div>
         </div>

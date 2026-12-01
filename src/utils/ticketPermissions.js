@@ -87,7 +87,13 @@ export function isUserRelatedToTicket(ticket, currentUser, role, createdTicketId
   )) {
     return true;
   }
-  if ((role === 'storage_manager' || role === 'workerA' || role === 'workerB') && (
+  if (role === 'stationary_manager' && (
+    resolvedDept === 'stationary' ||
+    ['stationary', 'stationary_loan'].includes((ticket.category || '').toLowerCase())
+  )) {
+    return true;
+  }
+  if ((role === 'storage_manager' || role === 'workerA' || role === 'workerB') && resolvedDept !== 'stationary' && (
     resolvedDept === 'other' || 
     resolvedDept === 'storage' || 
     ticket.status === 'purchasing' || 
@@ -113,6 +119,7 @@ export function isUserRelatedToTicket(ticket, currentUser, role, createdTicketId
       ticket.status === 'purchasing' ||
       ticket.handledAction === 'purchased' ||
       resolvedDept === 'storage' ||
+      resolvedDept === 'stationary' ||
       resolvedDept === 'admin'
     ) {
       return true;

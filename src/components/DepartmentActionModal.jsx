@@ -365,6 +365,12 @@ export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
     if (dId === 'it_helpdesk') {
       return usersList.filter(u => ['it_support', 'it_head'].includes(u.role || u.roleKey));
     }
+    if (dId === 'stationary') {
+      return usersList.filter(u => ['stationary_manager'].includes(u.role || u.roleKey));
+    }
+    if (dId === 'storage') {
+      return usersList.filter(u => ['storage_manager', 'workerA', 'workerB'].includes(u.role || u.roleKey));
+    }
     return [];
   })();
 
@@ -860,8 +866,8 @@ export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
           )}
         </div>
 
-        {/* ── 1. STORAGE MANAGER WORKFLOW ───────────────────────────────────── */}
-        {targetDept === 'storage' && (
+        {/* ── 1. STORAGE & STATIONERY MANAGER WORKFLOW ──────────────────────── */}
+        {(targetDept === 'storage' || targetDept === 'stationary') && (
           <div>
             {/* Delivery destination card */}
             <div style={{
@@ -1074,7 +1080,7 @@ export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
         )}
 
         {/* ── 2. FACILITIES / CARPENTRY / EVENT PREP WORKFLOW ───────────────── */}
-        {(targetDept === 'facilities' || targetDept === 'carpentry' || targetDept === 'event_prep' || ticket.moveDetails) && targetDept !== 'storage' && (
+        {(targetDept === 'facilities' || targetDept === 'carpentry' || targetDept === 'event_prep' || ticket.moveDetails) && targetDept !== 'storage' && targetDept !== 'stationary' && (
           <form style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border-color)', padding: '14px', borderRadius: '12px' }}>
               <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--primary)', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1181,7 +1187,7 @@ export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
         )}
 
         {/* ── 3. UNIFIED WORKFLOW FOR IT, CLEANING, ENGINEERING, PLUMBING, GROUNDS, SECURITY, GENERAL ── */}
-        {targetDept !== 'storage' && targetDept !== 'facilities' && targetDept !== 'carpentry' && targetDept !== 'event_prep' && !ticket.moveDetails && (
+        {targetDept !== 'storage' && targetDept !== 'stationary' && targetDept !== 'facilities' && targetDept !== 'carpentry' && targetDept !== 'event_prep' && !ticket.moveDetails && (
           <form style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {deptWorkers.length > 0 && (
               <div style={{

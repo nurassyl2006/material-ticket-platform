@@ -350,9 +350,18 @@ export const mockUsers = {
     id: "usr-w1",
     name: "Storage Manager",
     role: "storage_manager",
-    department: "Warehouse & Supplies Management",
+    department: "General Warehouse & Supplies Management",
     email: "storage@school.edu",
     phone: "+7 777 000 0002",
+    avatar: ""
+  },
+  stationary_manager: {
+    id: "usr-stat1",
+    name: "Stationery Manager",
+    role: "stationary_manager",
+    department: "Stationery & Classroom Supplies",
+    email: "stationary@school.edu",
+    phone: "+7 777 000 0009",
     avatar: ""
   },
   workera: {

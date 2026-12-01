@@ -304,7 +304,7 @@ function MainApp() {
           )
         )}
         {(['daily-digest', 'dailyDigest', 'weekly-report', 'monthly-report', 'reports'].includes(activeTab)) && (
-          (canAccessDailyDigest ? canAccessDailyDigest() : (['director', 'admin', 'engineer', 'head_engineer', 'storage_manager', 'workerA', 'facilities_manager', 'finance', 'accountant', 'cleaning_head', 'cleaning', 'it_support'].includes(role))) ? (
+          (canAccessDailyDigest ? canAccessDailyDigest() : (['director', 'admin', 'engineer', 'head_engineer', 'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager', 'finance', 'accountant', 'cleaning_head', 'cleaning', 'it_support'].includes(role))) ? (
             <DirectorDailyDigest 
               onOpenNewTicket={handleOpenNewTicket} 
               currentPath={route.path}

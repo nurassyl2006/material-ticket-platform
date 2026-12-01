@@ -65,6 +65,7 @@ const LIGHT_ROLE_COLORS = {
   director: { color: '#4338ca', bg: '#eef2ff', border: '#c7d2fe' },
   facilities_manager: { color: '#6d28d9', bg: '#f5f3ff', border: '#ddd6fe' },
   storage_manager: { color: '#b45309', bg: '#fef3c7', border: '#fde68a' },
+  stationary_manager: { color: '#1d4ed8', bg: '#dbeafe', border: '#bfdbfe' },
   engineer: { color: '#c2410c', bg: '#fff7ed', border: '#fed7aa' },
   it_support: { color: '#0369a1', bg: '#f0f9ff', border: '#bae6fd' },
   cleaning: { color: '#15803d', bg: '#f0fdf4', border: '#bbf7d0' },
@@ -761,7 +762,7 @@ export const UserManagement = () => {
                 {lang === 'ru' ? 'Менеджеры Склада & АХЧ' : lang === 'kk' ? 'Қойма және АХЧ' : 'Operations Managers'}
               </div>
               <div style={{ fontSize: '26px', fontWeight: '800', color: isLight ? '#b45309' : '#fbbf24' }}>
-                {usersList?.filter(u => ['facilities_manager', 'storage_manager', 'workerA'].includes(u.role || u.roleKey)).length || 0}
+                {usersList?.filter(u => ['facilities_manager', 'storage_manager', 'stationary_manager', 'workerA', 'workerB'].includes(u.role || u.roleKey)).length || 0}
               </div>
               <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
                 Storage & Facilities

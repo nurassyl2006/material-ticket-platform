@@ -470,6 +470,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'signin' }) => {
                   { roleName: 'Head of Engineering (Василий)', email: 'engineer@school.edu', pwd: 'engineer123', color: '#f97316' },
                   { roleName: 'Head of Cleaning (Айнур)', email: 'cleaning.head@school.edu', pwd: 'clean123', color: '#10b981' },
                   { roleName: 'Head of Storage', email: 'storage@school.edu', pwd: 'storage123', color: '#fb923c' },
+                  { roleName: 'Stationery Manager', email: 'stationary@school.edu', pwd: 'stationary123', color: '#3b82f6' },
                   { roleName: 'Head of IT', email: 'it.support@school.edu', pwd: 'it123', color: '#38bdf8' },
                   { roleName: 'Head of Finance', email: 'finance@school.edu', pwd: 'finance123', color: '#34d399' },
                   { roleName: 'Worker A', email: 'workera', pwd: 'school123', color: '#fbbf24' },

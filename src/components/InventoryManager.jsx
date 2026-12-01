@@ -76,7 +76,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
   });
 
   const userHasStorageAccess = canAccessStorage ? canAccessStorage(role) : true;
-  const userCanManageStock = canManageStorageStock ? canManageStorageStock(role) : (role === 'storage_manager' || role === 'director' || role === 'admin');
+  const userCanManageStock = canManageStorageStock ? canManageStorageStock(role) : (role === 'storage_manager' || role === 'stationary_manager' || role === 'director' || role === 'admin');
   const canManageStock = userCanManageStock;
 
   const allowedCategoryIds = useMemo(() => {
@@ -1396,7 +1396,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                                 ) : (
                                   <button
                                     type="button"
-                                    onClick={() => onOpenNewTicket && onOpenNewTicket('storage', item.name)}
+                                    onClick={() => onOpenNewTicket && onOpenNewTicket(['stationary', 'stationary_loan'].includes(item.category) ? 'stationary' : 'storage', item.name)}
                                     style={{
                                       background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
                                       border: 'none',
@@ -1651,7 +1651,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => onOpenNewTicket && onOpenNewTicket('storage', item.name)}
+                            onClick={() => onOpenNewTicket && onOpenNewTicket(['stationary', 'stationary_loan'].includes(item.category) ? 'stationary' : 'storage', item.name)}
                             style={{
                               background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
                               border: 'none',

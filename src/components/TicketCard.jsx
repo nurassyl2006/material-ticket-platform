@@ -63,7 +63,7 @@ export const TicketCard = ({
     title: '',
     subtitle: ''
   });
-  const isStorageManager = role === 'storage_manager' || role === 'workerA' || role === 'director' || role === 'admin';
+  const isStorageManager = role === 'storage_manager' || role === 'stationary_manager' || role === 'workerA' || role === 'workerB' || role === 'director' || role === 'admin';
   const isMyTicket = Boolean(
     (currentUser?.name && ticket.teacherName && ticket.teacherName.toLowerCase().includes(currentUser.name.toLowerCase())) ||
     (currentUser?.id && ticket.createdById === currentUser.id) ||
@@ -190,7 +190,8 @@ export const TicketCard = ({
         border: '1px solid var(--border-color, rgba(255, 255, 255, 0.08))',
         borderRadius: '12px',
         borderLeft: `4px solid ${
-          targetDept === 'it' ? '#3b82f6' :
+          targetDept === 'it' || targetDept === 'it_helpdesk' ? '#38bdf8' :
+          targetDept === 'stationary' ? '#3b82f6' :
           targetDept === 'cleaning' ? '#10b981' :
           targetDept === 'facilities' ? '#8b5cf6' :
           targetDept === 'security' ? '#ef4444' : '#f59e0b'

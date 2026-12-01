@@ -292,16 +292,16 @@ export const DEPARTMENTS = {
       ]
     }
   },
-  "storage": {
-    id: "storage",
-    key: "storage",
-    name: "Склад (Заказ в кабинет)",
-    emoji: "📦",
-    color: "#f59e0b",
+  "stationary": {
+    id: "stationary",
+    key: "stationary",
+    name: "Канцелярия (Заказ в кабинет)",
+    emoji: "✏️",
+    color: "#3b82f6",
     translations: {
-      en: "Warehouse & Supplies",
-      ru: "Склад (Заказ в кабинет)",
-      kk: "Қойма (Кабинетке зат тапсырыс)"
+      en: "Stationery & Lesson Supplies",
+      ru: "Канцелярия (Заказ в кабинет)",
+      kk: "Кеңсе тауарлары (Кабинетке)"
     },
     subcategories: [
       // Постоянная выдача (Канцелярия и бумага без возврата)
@@ -312,20 +312,16 @@ export const DEPARTMENTS = {
       "Тетради / блокноты",
       "Файлы и папки",
       "Батарейки (AA, AAA)",
-      "Салфетки / мыло / антисептик",
       "Мел / меловые маркеры",
       "Картридж для принтера",
-      // Временные материалы на 1-2 урока (С возвратом на склад)
+      // Временные материалы на 1-2 урока (С возвратом)
       "Кликер / лазерная указка (на 1-2 урока • с возвратом)",
       "Степлер настольный / дырокол (на 1-2 урока • с возвратом)",
       "Комплект калькуляторов на класс (на 1-2 урока • с возвратом)",
       "Демонстрационный глобус / макет (на 1-2 урока • с возвратом)",
       "Секундомер / таймер урока (на 1-2 урока • с возвратом)",
       "Удлинитель / переходник (на урок • с возвратом)",
-      // Общие складские позиции
-      "Маркетинговые и промо-материалы (баннеры, мерч, буклеты)",
-      "Мебель со склада (парты, стулья, тумбы, трибуна)",
-      "Прочие канцтовары и материалы"
+      "Прочие канцтовары и учебные принадлежности"
     ],
     subcategoriesLocalized: {
       en: [
@@ -337,20 +333,16 @@ export const DEPARTMENTS = {
         "Notebooks / Notepads",
         "Document folders & sheet protectors",
         "Batteries (AA, AAA)",
-        "Wipes / Soap / Hand sanitizer",
         "Chalk / Liquid chalk markers",
         "Printer toner / ink cartridge",
-        // Temporary lesson loan (Must be returned to storage)
+        // Temporary lesson loan (Must be returned)
         "Wireless Clicker / Laser Pointer (1-2 lessons • Returnable)",
         "Desktop Stapler / Hole Puncher (1-2 lessons • Returnable)",
         "Classroom Calculators Set (1-2 lessons • Returnable)",
         "Demonstration Globe / Model (1-2 lessons • Returnable)",
         "Digital Lesson Timer / Stopwatch (1-2 lessons • Returnable)",
         "Extension cord / power strip (for lesson • Returnable)",
-        // General storage
-        "Marketing & promotional materials (banners, swag, brochures)",
-        "Furniture & desks from storage (chairs, desks, podiums)",
-        "Other classroom supplies"
+        "Other stationery & lesson supplies"
       ],
       ru: [
         // Постоянная выдача (Канцелярия без возврата)
@@ -361,7 +353,6 @@ export const DEPARTMENTS = {
         "Тетради / блокноты",
         "Файлы и папки",
         "Батарейки (AA, AAA)",
-        "Салфетки / мыло / антисептик",
         "Мел / меловые маркеры",
         "Картридж для принтера",
         // Временные материалы на 1-2 урока (С возвратом)
@@ -371,10 +362,7 @@ export const DEPARTMENTS = {
         "Демонстрационный глобус / макет (на 1-2 урока • с возвратом)",
         "Секундомер / таймер урока (на 1-2 урока • с возвратом)",
         "Удлинитель / переходник (на урок • с возвратом)",
-        // Общие складские позиции
-        "Маркетинговые и промо-материалы (баннеры, мерч, буклеты)",
-        "Мебель со склада (парты, стулья, тумбы, трибуна)",
-        "Прочие канцтовары и материалы"
+        "Прочие канцтовары и учебные принадлежности"
       ],
       kk: [
         // Мұғалімге берілетін (Қайтарылмайтын)
@@ -385,7 +373,6 @@ export const DEPARTMENTS = {
         "Дәптерлер / блокноттар",
         "Файлдар мен папкалар",
         "Батареялар (AA, AAA)",
-        "Майлықтар / сабын / антисептик",
         "Бор / бор маркерлері",
         "Принтер картриджі",
         // 1-2 сабаққа уақытша (Қайтарылатын)
@@ -395,10 +382,61 @@ export const DEPARTMENTS = {
         "Демонстрациялық глобус / макет (1-2 сабаққа • қайтарумен)",
         "Сабақ таймері / секундөлшер (1-2 сабаққа • қайтарумен)",
         "Ұзартқыш / өткізгіш (сабаққа • қайтарумен)",
-        // Жалпы қойма заттары
-        "Маркетингтік және жарнамалық материалдар (баннерлер, кәдесыйлар)",
+        "Басқа кеңсе тауарлары мен оқу құралдары"
+      ]
+    }
+  },
+  "storage": {
+    id: "storage",
+    key: "storage",
+    name: "Склад (Хозтовары, мебель, прочее)",
+    emoji: "📦",
+    color: "#f59e0b",
+    translations: {
+      en: "General Warehouse & Supplies",
+      ru: "Склад (Хозтовары, мебель, прочее)",
+      kk: "Жалпы қойма (Жиһаз, маркетинг, басқа)"
+    },
+    subcategories: [
+      "Мебель со склада (парты, стулья, тумбы, трибуна)",
+      "Маркетинговые и промо-материалы (баннеры, мерч, буклеты)",
+      "Салфетки / мыло / антисептик",
+      "Доставка воды для кулеров (бутыли 19л)",
+      "Хозтовары и расходники для уборки",
+      "Лабораторные и STEM материалы",
+      "Электроника и запасное оборудование со склада",
+      "Прочие складские позиции"
+    ],
+    subcategoriesLocalized: {
+      en: [
+        "Furniture & desks from storage (chairs, desks, podiums)",
+        "Marketing & promotional materials (banners, swag, brochures)",
+        "Wipes / Soap / Hand sanitizer",
+        "Water cooler refill bottle (19L)",
+        "Cleaning & maintenance warehouse supplies",
+        "Science & STEM lab supplies",
+        "Electronics & spare equipment from storage",
+        "Other general warehouse items"
+      ],
+      ru: [
+        "Мебель со склада (парты, стулья, тумбы, трибуна)",
+        "Маркетинговые и промо-материалы (баннеры, мерч, буклеты)",
+        "Салфетки / мыло / антисептик",
+        "Доставка воды для кулеров (бутыли 19л)",
+        "Хозтовары и расходники для уборки",
+        "Лабораторные и STEM материалы",
+        "Электроника и запасное оборудование со склада",
+        "Прочие складские позиции"
+      ],
+      kk: [
         "Қоймадағы жиһаз (парталар, орындықтар, мінбер)",
-        "Басқа кеңсе тауарлары мен материалдар"
+        "Маркетингтік және жарнамалық материалдар (баннерлер, кәдесыйлар)",
+        "Майлықтар / сабын / антисептик",
+        "Куллерге арналған су (19л бөтелке)",
+        "Шаруашылық және тазалық тауарлары",
+        "Зертханалық және STEM материалдары",
+        "Қоймадағы электроника және қосалқы жабдықтар",
+        "Басқа жалпы қойма тауарлары"
       ]
     }
   },
@@ -627,14 +665,27 @@ export const DEPARTMENT_ALIASES = {
   "it": "it_helpdesk",
   "engineering": "electrical",
   "facilities": "carpentry",
+  "stationary": "stationary",
+  "stationery": "stationary",
+  "stationary_loan": "stationary",
+  "Канцелярия": "stationary",
+  "Канцелярия (Заказ в кабинет)": "stationary",
+  "Stationery": "stationary",
+  "Stationery & Supplies": "stationary",
+  "Stationery & Lesson Supplies": "stationary",
+  "Кеңсе тауарлары": "stationary",
+  "Кеңсе тауарлары (Кабинетке)": "stationary",
   "storage": "storage",
   "IT Helpdesk": "it_helpdesk",
   "Склад": "storage",
   "Склад (Заказ в кабинет)": "storage",
+  "Склад (Хозтовары, мебель, прочее)": "storage",
   "Склад материалов": "storage",
   "Warehouse & Supplies": "storage",
+  "General Warehouse & Supplies": "storage",
   "Қойма": "storage",
   "Қойма (Кабинетке зат тапсырыс)": "storage",
+  "Жалпы қойма (Жиһаз, маркетинг, басқа)": "storage",
   "Материалдар қоймасы": "storage",
   "Сантехнические работы": "plumbing",
   "Электротехнические работы": "electrical",

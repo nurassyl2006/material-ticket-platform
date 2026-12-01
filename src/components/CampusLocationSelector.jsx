@@ -178,7 +178,7 @@ export const CampusLocationSelector = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <MapPin size={16} color="var(--primary)" />
           <label style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-main)' }}>
-            {department === 'storage'
+            {(department === 'storage' || department === 'stationary')
               ? (t?.tickets?.storageDeliveryRoom || 'Кабинет доставки (куда принести заказ со склада)')
               : (t?.tickets?.locationTitle || 'School Campus Location')} *
           </label>

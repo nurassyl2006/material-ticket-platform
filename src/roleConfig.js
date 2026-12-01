@@ -48,13 +48,30 @@ export const DEFAULT_ROLES = {
     bg: 'rgba(251, 191, 36, 0.15)',
     border: 'rgba(251, 191, 36, 0.35)',
     icon: 'Package',
-    scope: 'Warehouse inventory stock deduction, loans & purchasing',
-    scopeRu: 'Учет и списание товаров на складе, закупка и выдача материалов',
-    scopeKk: 'Қоймадағы тауарлар есебі, сатып алу және заттарды беру',
+    scope: 'General warehouse inventory (furniture, marketing, equipment, non-stationery supplies) & purchasing',
+    scopeRu: 'Общий склад: мебель, маркетинг, хозтовары, оборудование и закупки (кроме канцелярии)',
+    scopeKk: 'Жалпы қойма: жиһаз, маркетинг, шаруашылық тауарлары, жабдықтар және сатып алу (кеңсе тауарларынан бөлек)',
     canViewStorage: true,
     canManageStock: true,
     canViewDailyDigest: true,
     allowedCategories: ['all']
+  },
+  stationary_manager: {
+    key: 'stationary_manager',
+    label: 'Stationery Manager',
+    labelRu: 'Менеджер по канцелярии',
+    labelKk: 'Кеңсе тауарлары менеджері',
+    color: '#3b82f6',
+    bg: 'rgba(59, 130, 246, 0.15)',
+    border: 'rgba(59, 130, 246, 0.35)',
+    icon: 'Package',
+    scope: 'Stationery & classroom supplies stock, A4 paper, markers, temporary lesson loans & purchasing',
+    scopeRu: 'Выдача канцелярии, бумаги А4, маркеров, временных наборов на уроки и учет канцтоваров',
+    scopeKk: 'Кеңсе тауарларын, А4 қағазын, маркерлерді, уақытша сабақ құралдарын беру және есебін жүргізу',
+    canViewStorage: true,
+    canManageStock: true,
+    canViewDailyDigest: true,
+    allowedCategories: ['stationary', 'stationary_loan']
   },
   head_engineer: {
     key: 'head_engineer',
@@ -297,7 +314,7 @@ export function getRoleDefinition(roleKey, customRoles = {}) {
  */
 export function canRoleAccessDailyDigest(roleKey, customRoles = {}) {
   if ([
-    'director', 'admin', 'head_engineer', 'engineer', 'storage_manager',
+    'director', 'admin', 'head_engineer', 'engineer', 'storage_manager', 'stationary_manager',
     'workerA', 'workerB', 'facilities_manager', 'finance', 'accountant',
     'cleaning_head', 'cleaning', 'it_support', 'it_head', 'head_it', 'security_head', 'security'
   ].includes(roleKey)) {
@@ -313,7 +330,7 @@ export function canRoleAccessDailyDigest(roleKey, customRoles = {}) {
 export function canRoleAccessStorage(roleKey, customRoles = {}) {
   if ([
     'director', 'admin', 'finance', 'accountant', 'head_engineer', 
-    'storage_manager', 'workerA', 'workerB', 'facilities_manager', 
+    'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager', 
     'it_head', 'cleaning_head'
   ].includes(roleKey)) return true;
   const def = getRoleDefinition(roleKey, customRoles);

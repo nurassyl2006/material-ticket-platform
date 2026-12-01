@@ -535,7 +535,9 @@ export const AppProvider = ({ children }) => {
                       isForMe = true;
                     } else if (curRole === 'facilities_manager' && ['carpentry', 'event_prep', 'grounds', 'facilities', 'cleaning', 'plumbing', 'electrical'].includes(deptId)) {
                       isForMe = true;
-                    } else if ((curRole === 'storage_manager' || curRole === 'workerA') && (['storage', 'other', 'furniture', 'marketing', 'stationary'].includes(deptId) || ['stationary', 'stationary_loan', 'furniture', 'marketing'].includes(catId))) {
+                    } else if (curRole === 'stationary_manager' && (deptId === 'stationary' || ['stationary', 'stationary_loan'].includes(catId))) {
+                      isForMe = true;
+                    } else if ((curRole === 'storage_manager' || curRole === 'workerA' || curRole === 'workerB') && deptId !== 'stationary' && (['storage', 'other', 'furniture', 'marketing'].includes(deptId) || ['furniture', 'marketing'].includes(catId))) {
                       isForMe = true;
                     }
                   } else if (isBroadCast) {
@@ -555,7 +557,9 @@ export const AppProvider = ({ children }) => {
                   isForMe = true;
                 } else if (curRole === 'engineer' && (recip.includes('engineer') || recip.includes('maintenance') || notifMsg.includes('leak') || notifMsg.includes('pipe') || notifMsg.includes('socket') || notifMsg.includes('light'))) {
                   isForMe = true;
-                } else if ((curRole === 'storage_manager' || curRole === 'workerA') && (recip.includes('storage') || recip.includes('warehouse') || isBroadCast || notifTitle.includes('return') || notifMsg.includes('paper') || notifMsg.includes('stationary'))) {
+                } else if (curRole === 'stationary_manager' && (recip.includes('station') || recip.includes('канцеляр') || notifMsg.includes('paper') || notifMsg.includes('station') || notifMsg.includes('marker'))) {
+                  isForMe = true;
+                } else if ((curRole === 'storage_manager' || curRole === 'workerA' || curRole === 'workerB') && (recip.includes('storage') || recip.includes('warehouse') || isBroadCast)) {
                   isForMe = true;
                 } else if (curRole === 'facilities_manager' && (recip.includes('facilities') || isBroadCast)) {
                   isForMe = true;
@@ -695,7 +699,8 @@ export const AppProvider = ({ children }) => {
       (role === 'it_support' && (recip.includes('it') || recip.includes('helpdesk') || notifTitle.includes('it') || notifMsg.includes('wifi') || notifMsg.includes('laptop'))) ||
       (role === 'cleaning' && (recip.includes('clean') || notifTitle.includes('clean') || notifMsg.includes('clean'))) ||
       (role === 'engineer' && (recip.includes('engineer') || recip.includes('maintenance') || notifMsg.includes('leak') || notifMsg.includes('pipe') || notifMsg.includes('electric') || notifMsg.includes('carpentr') || notifMsg.includes('furnitur'))) ||
-      ((role === 'storage_manager' || role === 'workerA') && (recip.includes('storage') || recip.includes('warehouse') || isBroadCast || notifTitle.includes('return') || notifMsg.includes('paper') || notifMsg.includes('station'))) ||
+      (role === 'stationary_manager' && (recip.includes('station') || recip.includes('канцеляр') || notifMsg.includes('paper') || notifMsg.includes('marker'))) ||
+      ((role === 'storage_manager' || role === 'workerA' || role === 'workerB') && (recip.includes('storage') || recip.includes('warehouse') || isBroadCast)) ||
       (role === 'facilities_manager' && (recip.includes('facilities') || isBroadCast));
 
     if (isDirectedToMe) {
@@ -779,6 +784,7 @@ export const AppProvider = ({ children }) => {
         it_support: "it123",
         cleaning: "clean123",
         storage_manager: "storage123",
+        stationary_manager: "stationary123",
         facilities_manager: "facilities123",
         director: "admin123",
         engineer: "engineer123",
@@ -933,7 +939,7 @@ export const AppProvider = ({ children }) => {
       department: ticketData.department || 'other',
       itemTitle: ticketData.itemTitle,
       subcategory: ticketData.subcategory || '',
-      category: ticketData.category || (isReturnable ? 'stationary_loan' : 'other'),
+      category: ticketData.category || (isReturnable ? 'stationary_loan' : (ticketData.department === 'stationary' ? 'stationary' : 'other')),
       quantity: Number(ticketData.quantity) || 1,
       unit: ticketData.unit || 'pcs',
       urgency: ticketData.urgency || 'medium',
@@ -967,11 +973,12 @@ export const AppProvider = ({ children }) => {
     setMyCreatedTicketIds(prev => prev.includes(newTicket.id) ? prev : [newTicket.id, ...prev]);
 
     // Automatically trigger notification for staff and directors
-    const targetDept = newTicket.department === 'it' ? 'IT Specialist'
+    const targetDept = newTicket.department === 'it' || newTicket.department === 'it_helpdesk' ? 'IT Specialist'
       : newTicket.department === 'cleaning' ? 'Cleaning Staff'
-      : newTicket.department === 'facilities' ? 'Facilities Manager'
+      : newTicket.department === 'facilities' || newTicket.department === 'carpentry' ? 'Facilities Manager'
+      : newTicket.department === 'stationary' ? 'Stationery Manager'
       : newTicket.department === 'storage' ? 'Storage Manager'
-      : newTicket.department === 'engineering' ? 'Maintenance Engineer'
+      : newTicket.department === 'engineering' || newTicket.department === 'electrical' || newTicket.department === 'plumbing' ? 'Maintenance Engineer'
       : 'All';
 
     addNotification(
@@ -1080,7 +1087,7 @@ export const AppProvider = ({ children }) => {
       status: finalStatus,
       handledAction: finalStatus,
       assignedWorker: currentUser.name,
-      assignedRole: 'storage_manager',
+      assignedRole: role === 'stationary_manager' ? 'stationary_manager' : 'storage_manager',
       isReturnable: isReturnable ? 1 : 0,
       returnStatus: isReturnable ? 'borrowed' : 'none',
       borrowedAt: isReturnable ? updatedAt : null,
@@ -1144,11 +1151,15 @@ export const AppProvider = ({ children }) => {
       updateTicketInDb(ticketId, payload).catch(() => {});
     }
 
+    const returnRecipient = (existing?.department === 'stationary' || existing?.category === 'stationary' || existing?.category === 'stationary_loan')
+      ? 'Stationery Manager'
+      : 'Storage Manager';
+
     addNotification(
-      'Storage Manager',
+      returnRecipient,
       ticketId,
       'Equipment Return Awaiting Confirmation',
-      `${existing?.teacherName || currentUser.name} has returned "${existing?.itemTitle || 'item'}". Please inspect and confirm receipt in warehouse.`,
+      `${existing?.teacherName || currentUser.name} has returned "${existing?.itemTitle || 'item'}". Please inspect and confirm receipt.`,
       'returned_by_teacher'
     );
   };
@@ -1256,7 +1267,7 @@ export const AppProvider = ({ children }) => {
       status: 'purchasing',
       handledAction: 'purchased',
       assignedWorker: currentUser.name,
-      assignedRole: 'storage_manager',
+      assignedRole: role === 'stationary_manager' ? 'stationary_manager' : 'storage_manager',
       purchaseCost: Number(purchaseCost) || 0,
       supplier: supplier || 'Official Supplier / Vendor',
       notes: notes || 'Item not in stock. Storage manager initiated procurement order.',
@@ -1450,7 +1461,7 @@ export const AppProvider = ({ children }) => {
 
   const deleteRole = useCallback(async (roleKey) => {
     if (!roleKey) return false;
-    if (['director', 'teacher', 'admin', 'engineer', 'it_support', 'cleaning', 'storage_manager', 'facilities_manager', 'finance', 'accountant'].includes(roleKey)) {
+    if (['director', 'teacher', 'admin', 'engineer', 'it_support', 'cleaning', 'storage_manager', 'stationary_manager', 'facilities_manager', 'finance', 'accountant'].includes(roleKey)) {
       throw new Error('Default system roles cannot be deleted.');
     }
     setRolesConfig(prev => {
@@ -1571,7 +1582,8 @@ export const AppProvider = ({ children }) => {
           if (role === 'it_support' && (deptId === 'it_helpdesk' || deptId === 'it')) return true;
           if (role === 'engineer' && ['plumbing', 'electrical', 'engineering', 'carpentry', 'facilities'].includes(deptId)) return true;
           if (role === 'facilities_manager' && ['carpentry', 'event_prep', 'grounds', 'facilities', 'cleaning', 'plumbing', 'electrical'].includes(deptId)) return true;
-          if ((role === 'storage_manager' || role === 'workerA') && ['storage', 'other'].includes(deptId)) return true;
+          if (role === 'stationary_manager' && (deptId === 'stationary' || ['stationary', 'stationary_loan'].includes((relatedTicket.category || '').toLowerCase()))) return true;
+          if ((role === 'storage_manager' || role === 'workerA' || role === 'workerB') && deptId !== 'stationary' && ['storage', 'other'].includes(deptId)) return true;
 
           return false;
         }
@@ -1581,7 +1593,8 @@ export const AppProvider = ({ children }) => {
       if (role === 'it_support' && (recip.includes('it') || recip.includes('helpdesk'))) return true;
       if ((role === 'cleaning' || role === 'cleaning_head') && (recip.includes('clean') || recip.includes('айнур') || recip.includes('акилова'))) return true;
       if ((role === 'engineer' || role === 'head_engineer') && (recip.includes('engineer') || recip.includes('инженер') || recip.includes('василий') || recip.includes('maintenance') || recip.includes('electric') || recip.includes('plumb') || recip.includes('carpentr') || recip.includes('furnitur'))) return true;
-      if ((role === 'storage_manager' || role === 'workerA') && (recip.includes('storage') || recip.includes('warehouse') || recip.includes('склад'))) return true;
+      if (role === 'stationary_manager' && (recip.includes('station') || recip.includes('канцеляр'))) return true;
+      if ((role === 'storage_manager' || role === 'workerA' || role === 'workerB') && (recip.includes('storage') || recip.includes('warehouse') || recip.includes('склад'))) return true;
       if (role === 'facilities_manager' && (recip.includes('facilities') || recip.includes('deputy') || recip.includes('carpentry') || recip.includes('ахч'))) return true;
 
       // 3. User name direct match

@@ -611,6 +611,7 @@ export const DEFAULT_PASSWORDS = {
   cleaning_head: "clean123",
   cleaning: "clean123",
   storage_manager: "storage123",
+  stationary_manager: "stationary123",
   facilities_manager: "facilities123",
   director: "admin123",
   engineer: "engineer123",
@@ -676,11 +677,22 @@ export const FULL_STAFF_ROSTER = [
     id: "usr-w1",
     name: "Storage Manager",
     role: "storage_manager",
-    department: "Warehouse & Supplies Management",
+    department: "General Warehouse & Supplies Management",
     email: "storage@school.edu",
     phone: "+7 777 000 0002",
     avatar: "",
     password: "storage123"
+  },
+  {
+    roleKey: "stationary_manager",
+    id: "usr-stat1",
+    name: "Stationery Manager",
+    role: "stationary_manager",
+    department: "Stationery & Classroom Supplies",
+    email: "stationary@school.edu",
+    phone: "+7 777 000 0009",
+    avatar: "",
+    password: "stationary123"
   },
 
   // --- Two Warehouse / Storage Workers ---
@@ -1145,6 +1157,50 @@ export function syncSeedTickets() {
 // Ensure preserved school tickets are present on module load
 syncSeedTickets();
 
+// Migration: Divide stationery tickets out of general 'storage' department into 'stationary'
+export function migrateStationeryTickets() {
+  try {
+    const candidates = db.prepare(`
+      SELECT id, department, category, itemTitle, subcategory
+      FROM tickets
+      WHERE department IN ('storage', 'Склад', 'Склад (Заказ в кабинет)', 'Warehouse & Supplies')
+    `).all();
+
+    const nonStationeryCategories = new Set(['furniture', 'electronics', 'marketing', 'cleaning', 'hvac', 'lab', 'electrical']);
+    const stationeryKeywords = [
+      'a4', 'paper', 'marker', 'eraser', 'stationery', 'stationary', 'folder', 'sheet protector',
+      'notebook', 'notepad', 'sticky note', 'stapler', 'puncher', 'clicker', 'calculator',
+      'chalk', 'batteries', 'battery', 'toner', 'cartridge', 'pencil', 'clips', 'ruler', 'glue', 'scissors',
+      'бумага', 'маркер', 'губка', 'канцеляр', 'тетрад', 'блокнот', 'файл', 'папк', 'батарейк',
+      'мел', 'картридж', 'кликер', 'указка', 'степлер', 'дырокол', 'калькулятор', 'глобус',
+      'секундомер', 'таймер', 'удлинитель', 'қағаз', 'кеңсе', 'дәптер', 'батарея'
+    ];
+
+    const updateStmt = db.prepare(`UPDATE tickets SET department = 'stationary' WHERE id = ?`);
+    const runTx = db.transaction(() => {
+      for (const row of candidates) {
+        const cat = String(row.category || '').toLowerCase();
+        if (cat === 'stationary' || cat === 'stationary_loan') {
+          updateStmt.run(row.id);
+          continue;
+        }
+        if (nonStationeryCategories.has(cat)) {
+          continue;
+        }
+        const text = `${row.itemTitle || ''} ${row.subcategory || ''}`.toLowerCase();
+        if (stationeryKeywords.some(kw => text.includes(kw))) {
+          updateStmt.run(row.id);
+        }
+      }
+    });
+    runTx();
+  } catch (err) {
+    console.error('Stationery ticket migration error:', err.message);
+  }
+}
+
+migrateStationeryTickets();
+
 // Helper to reset database to default state (preserves users and registered tickets permanently)
 export function resetDatabase() {
   const now = new Date().toISOString();
@@ -1175,6 +1231,7 @@ export function resetDatabase() {
 
     // Ensure all school tickets are guaranteed preserved
     syncSeedTickets();
+    migrateStationeryTickets();
   })();
 }
 

@@ -61,7 +61,7 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
   const [isReturnableOverride, setIsReturnableOverride] = useState(null);
   const [translatedPreview, setTranslatedPreview] = useState(null);
   const [isTranslatingPreview, setIsTranslatingPreview] = useState(false);
-  const PRIMARY_DEPT_IDS = ['it_helpdesk', 'engineering', 'cleaning', 'storage'];
+  const PRIMARY_DEPT_IDS = ['it_helpdesk', 'engineering', 'cleaning', 'stationary', 'storage'];
   const [showAllDepts, setShowAllDepts] = useState(false);
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
@@ -90,10 +90,11 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
   const activeDeptObj = resolveDepartment(department);
   const departmentList = Object.values(DEPARTMENTS);
 
-  // Storage Manager, Engineer, and Leadership can view/manage live numerical stock counts
-  const canManageStock = Boolean(isAuthenticated && ['storage_manager', 'workerA', 'engineer', 'director', 'admin', 'facilities_manager'].includes(role));
-  const canAccessCatalog = Boolean(isAuthenticated && ['storage_manager', 'workerA', 'engineer', 'director', 'admin', 'facilities_manager'].includes(role));
+  // Storage Manager, Stationery Manager, Engineer, and Leadership can view/manage live numerical stock counts
+  const canManageStock = Boolean(isAuthenticated && ['storage_manager', 'stationary_manager', 'workerA', 'workerB', 'engineer', 'director', 'admin', 'facilities_manager'].includes(role));
+  const canAccessCatalog = Boolean(isAuthenticated && ['storage_manager', 'stationary_manager', 'workerA', 'workerB', 'engineer', 'director', 'admin', 'facilities_manager'].includes(role));
   const hasStorageAccess = canAccessStorage ? canAccessStorage(role) : true;
+  const isSupplyDept = department === 'storage' || department === 'stationary';
 
   const allowedCategoryIds = useMemo(() => {
     return getAllowedCategoriesForRole ? getAllowedCategoriesForRole(role) : [];
@@ -104,11 +105,19 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
   }, [customCategories]);
 
   const visibleCategories = useMemo(() => {
-    if (role === 'director' || role === 'admin' || role === 'storage_manager' || role === 'workerA' || role === 'facilities_manager' || role === 'engineer') {
-      return allAvailableCategories;
+    let cats = allAvailableCategories;
+    if (!(role === 'director' || role === 'admin' || role === 'storage_manager' || role === 'workerA' || role === 'workerB' || role === 'facilities_manager' || role === 'engineer')) {
+      cats = cats.filter(cat => allowedCategoryIds.includes(cat.id || cat.key));
     }
-    return allAvailableCategories.filter(cat => allowedCategoryIds.includes(cat.id || cat.key));
-  }, [allAvailableCategories, role, allowedCategoryIds]);
+    if (department === 'stationary') {
+      return cats.filter(cat => ['stationary', 'stationary_loan'].includes(cat.id || cat.key));
+    }
+    if (department === 'storage') {
+      const nonStat = cats.filter(cat => !['stationary', 'stationary_loan'].includes(cat.id || cat.key));
+      return nonStat.length > 0 ? nonStat : cats;
+    }
+    return cats;
+  }, [allAvailableCategories, role, allowedCategoryIds, department]);
 
   const handleSelectSubcategory = (subcat) => {
     setFormData(prev => {
@@ -140,9 +149,9 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
         room = 'Block A • 1st Floor • Central Corridor';
       }
 
-      // If in storage department, check if this subcategory matches any inventory item
+      // If in storage or stationary department, check if this subcategory matches any inventory item
       let matchedItem = null;
-      if (department === 'storage' && inventory) {
+      if ((department === 'storage' || department === 'stationary') && inventory) {
         const subLower = subcat.toLowerCase();
         matchedItem = inventory.find(i => {
           const iName = i.name.toLowerCase();
@@ -163,7 +172,7 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
         ...prev,
         itemTitle: matchedItem ? matchedItem.name : subcat,
         subcategory: subcat,
-        category: matchedItem ? matchedItem.category : prev.category,
+        category: matchedItem ? matchedItem.category : (department === 'stationary' ? 'stationary' : prev.category),
         unit: matchedItem ? matchedItem.unit : prev.unit,
         roomNumber: room
       };
@@ -186,8 +195,15 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
     let items = inventory;
 
     // Filter by permitted categories for this role
-    if (role !== 'director' && role !== 'admin' && role !== 'storage_manager' && role !== 'workerA') {
+    if (role !== 'director' && role !== 'admin' && role !== 'storage_manager' && role !== 'workerA' && role !== 'workerB') {
       items = items.filter(item => allowedCategoryIds.includes(item.category || 'other'));
+    }
+
+    // Separate Stationery items from General Warehouse items
+    if (department === 'stationary') {
+      items = items.filter(item => ['stationary', 'stationary_loan'].includes(item.category || 'other'));
+    } else if (department === 'storage') {
+      items = items.filter(item => !['stationary', 'stationary_loan'].includes(item.category || 'other'));
     }
 
     if (storageSelectedCategory !== 'all') {
@@ -202,7 +218,7 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
       );
     }
     return items;
-  }, [inventory, storageSelectedCategory, storageSearchTerm, role, allowedCategoryIds]);
+  }, [inventory, storageSelectedCategory, storageSearchTerm, role, allowedCategoryIds, department]);
 
   const matchedStockItem = useMemo(() => {
     if (!inventory || !formData.itemTitle) return null;
@@ -285,7 +301,7 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
       ...formData,
       itemTitle: formData.itemTitle.trim(),
       subcategory: formData.subcategory || '',
-      category: isReturnable ? 'stationary_loan' : (formData.category || 'other'),
+      category: isReturnable ? 'stationary_loan' : (formData.category && formData.category !== 'other' ? formData.category : (department === 'stationary' ? 'stationary' : 'other')),
       isReturnable,
       department,
       roomNumber: targetRoom,
@@ -567,9 +583,11 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
                     type="button"
                     onClick={() => {
                       setDepartment(dept.id);
+                      setStorageSelectedCategory('all');
                       setFormData(prev => ({
                         ...prev,
                         subcategory: '',
+                        category: dept.id === 'stationary' ? 'stationary' : 'other',
                         itemTitle: prev.subcategory ? '' : prev.itemTitle
                       }));
                     }}
@@ -672,7 +690,7 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
           </div>
 
           {/* Storage Restricted Notice */}
-          {department === 'storage' && !hasStorageAccess && (
+          {isSupplyDept && !hasStorageAccess && (
             <div style={{
               background: 'rgba(239, 68, 68, 0.08)',
               border: '1px solid rgba(239, 68, 68, 0.3)',
@@ -693,8 +711,8 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
             </div>
           )}
 
-          {/* Warehouse Catalog Picker (for authorized roles) */}
-          {department === 'storage' && canAccessCatalog && (
+          {/* Warehouse / Stationery Catalog Picker (for authorized roles) */}
+          {isSupplyDept && canAccessCatalog && (
             <div style={{
               background: 'var(--bg-subtle)',
               border: '1px solid var(--border-color)',
@@ -705,15 +723,15 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--primary)', fontSize: '12px', fontWeight: '700' }}>
                   <Package size={16} />
                   <span>
-                    {canManageStock 
-                      ? (lang === 'ru' ? 'Каталог школьного склада:' : 'School Warehouse Catalog:')
-                      : (lang === 'ru' ? 'Каталог канцелярии и материалов:' : 'Stationery & Supplies Catalog:')
+                    {department === 'stationary'
+                      ? (lang === 'ru' ? 'Каталог канцелярии и учебных наборов:' : lang === 'kk' ? 'Кеңсе тауарлары каталогы:' : 'Stationery & Lesson Supplies Catalog:')
+                      : (lang === 'ru' ? 'Каталог общего школьного склада:' : lang === 'kk' ? 'Жалпы қойма каталогы:' : 'General School Warehouse Catalog:')
                     }
                   </span>
                 </div>
                 <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                   {canManageStock
-                    ? `${(inventory || []).length} ${lang === 'ru' ? 'позиций' : 'items'}`
+                    ? `${filteredInventory.length} ${lang === 'ru' ? 'позиций' : 'items'}`
                     : (lang === 'ru' ? 'Нажмите для выбора' : 'Click item to select')}
                 </span>
               </div>
@@ -934,8 +952,8 @@ export const TicketModal = ({ isOpen, onClose, initialDepartment = 'it_helpdesk'
               />
             </div>
 
-            {/* Storage: Clean Quantity + Unit + Borrow Toggle */}
-            {department === 'storage' && (
+            {/* Storage / Stationery: Clean Quantity + Unit + Borrow Toggle */}
+            {isSupplyDept && (
               <div style={{
                 background: 'var(--bg-card)',
                 border: '1px solid var(--border-color)',

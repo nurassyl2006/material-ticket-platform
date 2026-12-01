@@ -70,7 +70,7 @@ export const Navbar = ({
   }, []);
 
   const hasStorageAccess = canAccessStorage ? canAccessStorage(role) : true;
-  const hasDailyDigestAccess = canAccessDailyDigest ? canAccessDailyDigest(role) : (['director', 'admin', 'engineer', 'head_engineer', 'storage_manager', 'workerA', 'facilities_manager', 'finance', 'accountant', 'cleaning_head', 'cleaning', 'it_support'].includes(role));
+  const hasDailyDigestAccess = canAccessDailyDigest ? canAccessDailyDigest(role) : (['director', 'admin', 'engineer', 'head_engineer', 'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager', 'finance', 'accountant', 'cleaning_head', 'cleaning', 'it_support'].includes(role));
   const isReportsActive = ['daily-digest', 'dailyDigest', 'weekly-report', 'monthly-report', 'reports'].includes(activeTab);
   const staffScope = getStaffManagementScope(role, currentUser);
   const staffTabLabel = staffScope === 'all'
