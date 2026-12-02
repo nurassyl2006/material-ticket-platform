@@ -9,7 +9,6 @@ import { UserManagement } from './components/UserManagement';
 import { DirectorDailyDigest } from './components/DirectorDailyDigest';
 import { TicketModal } from './components/TicketModal';
 import { UserProfileModal } from './components/UserProfileModal';
-import { DeviceNotificationBanner } from './components/DeviceNotificationBanner';
 import ServerStatusModal from './components/ServerStatusModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ShieldCheck, LogIn, UserPlus, Compass, Users, Lock, Package, ClipboardList } from 'lucide-react';
@@ -134,9 +133,6 @@ function MainApp() {
         onOpenRegister={handleOpenRegister}
         onOpenServerModal={() => setIsServerModalOpen(true)}
       />
-      <div style={{ maxWidth: '1360px', margin: '0 auto', padding: '0 16px' }}>
-        <DeviceNotificationBanner />
-      </div>
 
       {/* Unregistered Guest / Parent Notification & Access Banner */}
       {!isAuthenticated && (

@@ -178,154 +178,133 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       
-      {/* Operations Command Header / Welcome Surface */}
+      {/* Compact Operations Action Bar */}
       <div
-        style={{ 
-          padding: '22px 24px', 
-          background: 'var(--bg-card)',
-          border: '1px solid var(--border-color)',
-          borderRadius: '16px',
-          boxShadow: 'var(--shadow-depth-2)',
-          position: 'relative'
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '10px',
+          padding: '2px 4px'
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px', position: 'relative', zIndex: 1 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-              <span
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-color)',
+              padding: '4px 10px',
+              borderRadius: '999px',
+              fontSize: '11.5px',
+              fontWeight: '600',
+              color: 'var(--text-muted)'
+            }}
+          >
+            <UserCheck size={13} color="var(--primary)" />
+            <span>{t.roles[role] || role}</span>
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          {hasDailyDigestAccess && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '2px', gap: '2px' }}>
+              <button
+                onClick={() => { setActiveTab('daily-digest'); navigate('/daily-digest'); }}
                 style={{
-                  display: 'inline-flex',
+                  height: '28px',
+                  padding: '0 10px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  fontSize: '11.5px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  display: 'flex',
                   alignItems: 'center',
                   gap: '5px',
-                  background: 'var(--bg-subtle)',
-                  border: '1px solid var(--border-color)',
-                  padding: '3px 10px',
-                  borderRadius: '999px',
-                  fontSize: '11px',
+                  background: 'var(--primary-tint)',
+                  color: 'var(--primary)'
+                }}
+                title={t.nav?.dailyReport || 'Daily Report'}
+              >
+                <CalendarCheck2 size={13} color="var(--primary)" />
+                <span>{t.nav?.dailyReport || 'Daily'}</span>
+              </button>
+              <button
+                onClick={() => { setActiveTab('weekly-report'); navigate('/weekly-report'); }}
+                style={{
+                  height: '28px',
+                  padding: '0 10px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  fontSize: '11.5px',
                   fontWeight: '600',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  background: 'transparent',
                   color: 'var(--text-muted)'
                 }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--border-subtle)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                title={t.nav?.weeklyReport || 'Weekly Report'}
               >
-                <UserCheck size={13} color="var(--primary)" />
-                <span>{t.roles[role]}</span>
-              </span>
-              <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>•</span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '500' }}>
-                {lang === 'ru' ? 'Школьный портал сервиса' : lang === 'kk' ? 'Мектеп сервистік порталы' : 'School Campus Operations'}
-              </span>
-            </div>
-
-            <h2 style={{ fontSize: '22px', fontWeight: '800', color: 'var(--text-main)', margin: '0 0 4px 0', letterSpacing: '-0.3px' }}>
-              {t.dashboard.welcome} {currentUser?.name ? currentUser.name.split(' ')[0] : (role === 'parent' ? (lang === 'ru' ? 'Родитель' : 'Parent') : role === 'guest' ? (lang === 'ru' ? 'Посетитель' : 'Visitor') : 'Staff')}! 👋
-            </h2>
-
-            <p style={{ fontSize: '13px', color: 'var(--text-muted)', maxWidth: '720px', margin: 0, lineHeight: 1.5 }}>
-              {(role === 'teacher' || role === 'parent' || role === 'guest')
-                ? (lang === 'ru' ? 'Подавайте заявки на ремонт, IT-поддержку, уборку или канцтовары в один клик.' : lang === 'kk' ? 'Жөндеу, IT көмек, тазалық немесе кеңсе тауарларына өтінімді бір рет басу арқылы беріңіз.' : 'Request repairs, technology help, classroom cleaning, or supplies in seconds.')
-                : (role === 'director' || role === 'admin')
-                ? (lang === 'ru' ? 'Оперативный контроль заявок, материального учета и школьных служб.' : lang === 'kk' ? 'Мектеп қызметтері мен материалдық есепті жедел бақылау.' : 'Real-time overview of school requests, repairs, supplies, and facility operations.')
-                : (t.dashboard.welcome + ' • ' + (currentUser?.department || t.roles[role]))
-              }
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-            {hasDailyDigestAccess && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', background: 'var(--bg-subtle)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '2px', gap: '2px' }}>
-                <button
-                  onClick={() => { setActiveTab('daily-digest'); navigate('/daily-digest'); }}
-                  style={{
-                    height: '28px',
-                    padding: '0 10px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    fontSize: '11.5px',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    background: 'var(--primary-tint)',
-                    color: 'var(--primary)'
-                  }}
-                  title={t.nav?.dailyReport || 'Daily Report'}
-                >
-                  <CalendarCheck2 size={13} color="var(--primary)" />
-                  <span>{t.nav?.dailyReport || 'Daily'}</span>
-                </button>
-                <button
-                  onClick={() => { setActiveTab('weekly-report'); navigate('/weekly-report'); }}
-                  style={{
-                    height: '28px',
-                    padding: '0 10px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    fontSize: '11.5px',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    background: 'transparent',
-                    color: 'var(--text-muted)'
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--border-subtle)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
-                  title={t.nav?.weeklyReport || 'Weekly Report'}
-                >
-                  <CalendarRange size={13} color="currentColor" />
-                  <span>{t.nav?.weeklyReport || 'Weekly'}</span>
-                </button>
-                <button
-                  onClick={() => { setActiveTab('monthly-report'); navigate('/monthly-report'); }}
-                  style={{
-                    height: '28px',
-                    padding: '0 10px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    fontSize: '11.5px',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    background: 'transparent',
-                    color: 'var(--text-muted)'
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--border-subtle)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
-                  title={t.nav?.monthlyReport || 'Monthly Report'}
-                >
-                  <CalendarDays size={13} color="currentColor" />
-                  <span>{t.nav?.monthlyReport || 'Monthly'}</span>
-                </button>
-              </div>
-            )}
-
-            {Boolean(staffScope) && (
-              <button
-                onClick={() => { setActiveTab('users'); navigate('/users'); }}
-                className="fluent-btn-secondary"
-                style={{ height: '34px' }}
-              >
-                <Users size={14} />
-                <span>
-                  {staffScope === 'all'
-                    ? (t.nav?.users || 'Staff & Roles')
-                    : (lang === 'ru' ? '👥 Моя бригада (Работники)' : lang === 'kk' ? '👥 Менің жұмысшыларым' : '👥 My Workers')}
-                </span>
+                <CalendarRange size={13} color="currentColor" />
+                <span>{t.nav?.weeklyReport || 'Weekly'}</span>
               </button>
-            )}
+              <button
+                onClick={() => { setActiveTab('monthly-report'); navigate('/monthly-report'); }}
+                style={{
+                  height: '28px',
+                  padding: '0 10px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  fontSize: '11.5px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  background: 'transparent',
+                  color: 'var(--text-muted)'
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--border-subtle)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                title={t.nav?.monthlyReport || 'Monthly Report'}
+              >
+                <CalendarDays size={13} color="currentColor" />
+                <span>{t.nav?.monthlyReport || 'Monthly'}</span>
+              </button>
+            </div>
+          )}
 
+          {Boolean(staffScope) && (
             <button
-              onClick={() => openNewRequestForDept('engineering')}
-              className="fluent-btn-primary"
-              style={{ height: '34px', padding: '0 16px', fontWeight: '700' }}
+              onClick={() => { setActiveTab('users'); navigate('/users'); }}
+              className="fluent-btn-secondary"
+              style={{ height: '34px' }}
             >
-              <Plus size={15} />
-              <span>{t.tickets.createTitle}</span>
+              <Users size={14} />
+              <span>
+                {staffScope === 'all'
+                  ? (t.nav?.users || 'Staff & Roles')
+                  : (lang === 'ru' ? '👥 Моя бригада (Работники)' : lang === 'kk' ? '👥 Менің жұмысшыларым' : '👥 My Workers')}
+              </span>
             </button>
-          </div>
+          )}
+
+          <button
+            onClick={() => openNewRequestForDept('engineering')}
+            className="fluent-btn-primary"
+            style={{ height: '34px', padding: '0 16px', fontWeight: '700' }}
+          >
+            <Plus size={15} />
+            <span>{t.tickets.createTitle}</span>
+          </button>
         </div>
       </div>
 
