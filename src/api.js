@@ -38,6 +38,10 @@ export function setCustomApiServerUrl(url) {
     if (!cleaned) {
       localStorage.removeItem('app_custom_api_url');
     } else {
+      // Only allow HTTPS remote servers or localhost for security
+      if (!/^https:\/\//i.test(cleaned) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(cleaned)) {
+        throw new Error('Remote API URL must use HTTPS');
+      }
       const normalized = cleaned.replace(/\/api\/?$/, '').replace(/\/$/, '');
       localStorage.setItem('app_custom_api_url', normalized);
     }
@@ -383,10 +387,6 @@ export async function logoutUserApi() {
   return request('/auth/logout', {
     method: 'POST'
   });
-}
-
-export async function fetchDemoCredentialsApi() {
-  return request('/auth/demo-credentials');
 }
 
 // -------------------------------------------------------------

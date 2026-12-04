@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { translations } from './translations';
 import { mockInventory, mockUsers } from './mockData';
 import {
+  checkDbHealth,
   fetchTicketsFromDb,
   createTicketInDb,
   updateTicketInDb,
@@ -381,12 +382,23 @@ export const AppProvider = ({ children }) => {
     });
   };
 
-  // Synchronize state with SQLite database
+  // Synchronize state with SQLite database (authenticated endpoints called only with active session token)
   const syncWithDb = useCallback(async () => {
     try {
       setDbStatus(prev => prev === 'connected' ? 'connected' : 'syncing');
 
-      // Fetch all entities concurrently
+      const token = safeGetItem('app_auth_token', '');
+      if (!token) {
+        try {
+          await checkDbHealth();
+          setDbStatus('connected');
+        } catch {
+          setDbStatus('offline');
+        }
+        return;
+      }
+
+      // Fetch all entities concurrently for authenticated user
       const [ticketsResult, invResult, usersResult, notifsResult, rolesResult, catsResult] = await Promise.allSettled([
         fetchTicketsFromDb(),
         fetchInventoryFromDb(),
@@ -617,9 +629,17 @@ export const AppProvider = ({ children }) => {
     }
     setAuthToken('');
     setActiveUser(null);
+    setTickets([]);
+    setUsersList([]);
+    setNotifications([]);
     safeRemoveItem('app_my_created_ticket_ids');
     safeRemoveItem('app_auth_token');
     safeRemoveItem('app_active_user');
+    safeRemoveItem('app_tickets_v3');
+    safeRemoveItem('app_tickets_v2');
+    safeRemoveItem('app_inventory_v3');
+    safeRemoveItem('app_users_v3');
+    safeRemoveItem('app_notifications_v3');
     safeSetItem('app_auth', 'false');
     setIsAuthenticated(false);
     const fallbackRole = safeGetItem('app_unregistered_role') === 'parent' ? 'parent' : 'guest';
@@ -639,7 +659,8 @@ export const AppProvider = ({ children }) => {
           }
         })
         .catch(err => {
-          if (err.message && err.message.toLowerCase().includes('unauthorized')) {
+          const msg = (err?.message || '').toLowerCase();
+          if (msg.includes('unauthorized') || msg.includes('authentication required') || msg.includes('401')) {
             logout();
           }
         });
@@ -756,60 +777,25 @@ export const AppProvider = ({ children }) => {
       password = optionalPassword || '';
     }
 
-    try {
-      const res = await loginUserApi({ identifier, password });
-      if (res && res.token && res.user) {
-        setAuthToken(res.token);
-        safeSetItem('app_auth_token', res.token);
-        setActiveUser(res.user);
-        safeSetItem('app_active_user', res.user);
-        setRole(res.user.role || res.user.roleKey);
-        setUsers(prev => ({
-          ...prev,
-          [res.user.roleKey || res.user.id]: {
-            ...(prev[res.user.roleKey || res.user.id] || {}),
-            ...res.user
-          }
-        }));
-        setIsAuthenticated(true);
-        syncWithDb();
-        return { success: true, user: res.user };
-      }
-      throw new Error(res?.error || 'Login failed');
-    } catch (err) {
-      // Offline fallback: verify against role default passwords if offline or server is unreachable
-      const searchRole = identifier || 'teacher';
-      const defaultPwds = {
-        teacher: "teacher123",
-        it_support: "it123",
-        cleaning: "clean123",
-        storage_manager: "storage123",
-        stationary_manager: "stationary123",
-        facilities_manager: "facilities123",
-        director: "admin123",
-        engineer: "engineer123",
-        finance: "finance123",
-        accountant: "finance123"
-      };
-      const expectedPwd = defaultPwds[searchRole] || 'school123';
-
-      const isNetworkError = err.message && (
-        err.message.includes('Failed to fetch') ||
-        err.message.includes('NetworkError') ||
-        err.message.includes('abort') ||
-        err.message.includes('404')
-      );
-
-      if (isNetworkError && password && password === expectedPwd) {
-        const fallbackUser = users[searchRole] || { role: searchRole, name: searchRole, email: `${searchRole}@school.edu` };
-        setActiveUser(fallbackUser);
-        setRole(searchRole);
-        setIsAuthenticated(true);
-        return { success: true, user: fallbackUser, offline: true };
-      }
-
-      throw err;
+    const res = await loginUserApi({ identifier, password });
+    if (res && res.token && res.user) {
+      setAuthToken(res.token);
+      safeSetItem('app_auth_token', res.token);
+      setActiveUser(res.user);
+      safeSetItem('app_active_user', res.user);
+      setRole(res.user.role || res.user.roleKey);
+      setUsers(prev => ({
+        ...prev,
+        [res.user.roleKey || res.user.id]: {
+          ...(prev[res.user.roleKey || res.user.id] || {}),
+          ...res.user
+        }
+      }));
+      setIsAuthenticated(true);
+      syncWithDb();
+      return { success: true, user: res.user };
     }
+    throw new Error(res?.error || 'Login failed');
   };
 
   const register = async (userData) => {

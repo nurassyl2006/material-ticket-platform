@@ -91,8 +91,8 @@ export const AuthScreen = () => {
       return;
     }
 
-    if (signUpPassword.length < 6) {
-      setErrorMessage(lang === 'ru' ? 'Пароль должен быть не менее 6 символов' : lang === 'kk' ? 'Құпия сөз кемінде 6 таңбадан тұруы керек' : 'Password must be at least 6 characters');
+    if (signUpPassword.length < 8) {
+      setErrorMessage(lang === 'ru' ? 'Пароль должен быть не менее 8 символов' : lang === 'kk' ? 'Құпия сөз кемінде 8 таңбадан тұруы керек' : 'Password must be at least 8 characters');
       return;
     }
 
@@ -425,52 +425,6 @@ export const AuthScreen = () => {
               <span>{isLoading ? 'Authenticating...' : (lang === 'ru' ? 'Войти в портал' : lang === 'kk' ? 'Порталға кіру' : 'Sign In to Portal')}</span>
               <ArrowRight size={16} />
             </button>
-
-            {/* Quick Demo Credentials Fill Chips */}
-            <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px', fontWeight: '600' }}>
-                {lang === 'ru' ? 'Быстрый вход для проверки ролей:' : lang === 'kk' ? 'Рөлдерді тексеру үшін жылдам кіру:' : 'Quick demo accounts for role preview:'}
-              </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {[
-                  { roleName: lang === 'ru' ? 'Директор' : lang === 'kk' ? 'Директор' : 'Director', email: 'director@school.edu', pwd: 'admin123', color: '#818cf8' },
-                  { roleName: lang === 'ru' ? 'Главный инженер' : lang === 'kk' ? 'Бас инженер' : 'Main Engineer', email: 'engineer@school.edu', pwd: 'engineer123', color: '#f97316' },
-                  { roleName: lang === 'ru' ? 'Завскладом' : lang === 'kk' ? 'Қойма меңгерушісі' : 'Head of Storage', email: 'storage@school.edu', pwd: 'storage123', color: '#fbbf24' },
-                  { roleName: lang === 'ru' ? 'Канцелярия' : lang === 'kk' ? 'Кеңсе тауарлары' : 'Stationery Manager', email: 'stationary@school.edu', pwd: 'stationary123', color: '#3b82f6' },
-                  { roleName: lang === 'ru' ? 'Финансист' : lang === 'kk' ? 'Бас қаржыгер' : 'Head of Finance', email: 'finance@school.edu', pwd: 'finance123', color: '#10b981' },
-                  { roleName: lang === 'ru' ? 'Менеджер АХО' : lang === 'kk' ? 'АХО менеджері' : 'Facilities', email: 'facilities@school.edu', pwd: 'facilities123', color: '#a78bfa' }
-                ].map(demo => (
-                  <button
-                    key={demo.email}
-                    type="button"
-                    onClick={() => {
-                      setLoginIdentifier(demo.email);
-                      setLoginPassword(demo.pwd);
-                    }}
-                    style={{
-                      background: 'rgba(255, 255, 255, 0.04)',
-                      border: `1px solid ${demo.color}50`,
-                      borderRadius: '6px',
-                      padding: '4px 8px',
-                      fontSize: '11px',
-                      fontWeight: '600',
-                      color: demo.color,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease'
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = `${demo.color}22`;
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)';
-                    }}
-                  >
-                    {demo.roleName}
-                  </button>
-                ))}
-              </div>
-            </div>
-
           </form>
         )}
 

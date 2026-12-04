@@ -117,8 +117,8 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'signin' }) => {
       return;
     }
 
-    if (signUpPassword.length < 6) {
-      setErrorMessage(lang === 'ru' ? 'Пароль должен быть не менее 6 символов' : lang === 'kk' ? 'Құпия сөз кемінде 6 таңбадан тұруы керек' : 'Password must be at least 6 characters');
+    if (signUpPassword.length < 8) {
+      setErrorMessage(lang === 'ru' ? 'Пароль должен быть не менее 8 символов' : lang === 'kk' ? 'Құпия сөз кемінде 8 таңбадан тұруы керек' : 'Password must be at least 8 characters');
       return;
     }
 
@@ -456,61 +456,6 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'signin' }) => {
               <span>{isLoading ? (lang === 'ru' ? 'Вход...' : lang === 'kk' ? 'Кіруде...' : 'Signing In...') : (lang === 'ru' ? 'Войти в систему' : lang === 'kk' ? 'Жүйеге кіру' : 'Sign in')}</span>
               <ArrowRight size={14} />
             </button>
-
-            {/* Quick Staff Credentials Chips */}
-            <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted, #94a3b8)', marginBottom: '8px', fontWeight: '600', display: 'flex', justifyContent: 'space-between' }}>
-                <span>{lang === 'ru' ? 'Быстрый выбор сотрудника:' : lang === 'kk' ? 'Қызметкерді жылдам таңдау:' : 'Quick staff account select:'}</span>
-                <span style={{ fontSize: '10px', color: 'rgba(255, 255, 255, 0.4)' }}>Pass: school123</span>
-              </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {[
-                  { roleName: 'Director (Nurassyl)', email: 'maratov2.2006@gmail.com', pwd: 'facilities123', color: '#a78bfa' },
-                  { roleName: 'Director (Balkan)', email: 'b.kassimov@ardingly.edu.kz', pwd: 'admin123', color: '#818cf8' },
-                  { roleName: 'Head of Engineering (Василий)', email: 'engineer@school.edu', pwd: 'engineer123', color: '#f97316' },
-                  { roleName: 'Head of Cleaning (Айнур)', email: 'cleaning.head@school.edu', pwd: 'clean123', color: '#10b981' },
-                  { roleName: 'Head of Storage', email: 'storage@school.edu', pwd: 'storage123', color: '#fb923c' },
-                  { roleName: 'Stationery Manager', email: 'stationary@school.edu', pwd: 'stationary123', color: '#3b82f6' },
-                  { roleName: 'Head of IT', email: 'it.support@school.edu', pwd: 'it123', color: '#38bdf8' },
-                  { roleName: 'Head of Finance', email: 'finance@school.edu', pwd: 'finance123', color: '#34d399' },
-                  { roleName: 'Worker A', email: 'workera', pwd: 'school123', color: '#fbbf24' },
-                  { roleName: 'Worker B', email: 'workerb', pwd: 'school123', color: '#eab308' },
-                  { roleName: 'Cleaner 1', email: 'cleaning1', pwd: 'clean123', color: '#38bdf8' },
-                  { roleName: 'Cleaner 2', email: 'cleaning2', pwd: 'clean123', color: '#06b6d4' },
-                  { roleName: 'Teacher', email: 'teacher@school.edu', pwd: 'teacher123', color: '#60a5fa' }
-                ].map(demo => (
-                  <button
-                    key={demo.email}
-                    type="button"
-                    onClick={() => {
-                      setLoginIdentifier(demo.email);
-                      setLoginPassword(demo.pwd);
-                      setErrorMessage('');
-                    }}
-                    style={{
-                      background: 'rgba(255, 255, 255, 0.04)',
-                      border: `1px solid ${demo.color}50`,
-                      borderRadius: '6px',
-                      padding: '4px 8px',
-                      fontSize: '11px',
-                      fontWeight: '600',
-                      color: demo.color,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease'
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = `${demo.color}22`;
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)';
-                    }}
-                  >
-                    {demo.roleName}
-                  </button>
-                ))}
-              </div>
-            </div>
-
           </form>
         )}
 

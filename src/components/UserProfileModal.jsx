@@ -101,8 +101,8 @@ export const UserProfileModal = ({ isOpen, onClose }) => {
       return;
     }
 
-    if (passwordForm.newPassword.length < 6) {
-      setPasswordError(t.auth.passwordMinLength || 'New password must be at least 6 characters');
+    if (passwordForm.newPassword.length < 8) {
+      setPasswordError(t.auth.passwordMinLength || 'New password must be at least 8 characters');
       return;
     }
 

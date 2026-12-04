@@ -73,24 +73,18 @@ export default function ServerStatusModal({ isOpen, onClose }) {
       setTestResult(null);
       handleVerify();
 
-      // Check for actively running tunnel
-      fetch('/api/tunnel-status')
-        .then(r => r.json())
-        .then(data => {
-          if (data && data.active && data.url) {
-            setDetectedTunnel(data.url);
-          } else {
-            fetch('/active_tunnel.json')
-              .then(r => r.json())
-              .then(tun => {
-                if (tun && tun.active && tun.url) {
-                  setDetectedTunnel(tun.url);
-                }
-              })
-              .catch(() => {});
-          }
-        })
-        .catch(() => {});
+      // Check for actively running tunnel (authenticated directors only)
+      const token = (() => { try { return localStorage.getItem('app_auth_token') || ''; } catch { return ''; } })();
+      if (token) {
+        fetch('/api/tunnel-status', { headers: { Authorization: `Bearer ${token}` } })
+          .then(r => (r.ok ? r.json() : null))
+          .then(data => {
+            if (data && data.active && data.url) {
+              setDetectedTunnel(data.url);
+            }
+          })
+          .catch(() => {});
+      }
     }
   }, [isOpen]);
 

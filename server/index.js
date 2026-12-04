@@ -6,23 +6,183 @@ import crypto from 'crypto';
 import http from 'http';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import db, { resetDatabase, hashPassword, verifyPassword, DEFAULT_PASSWORDS } from './db.js';
+import db, { resetDatabase, hashPassword, verifyPassword, hashSessionToken } from './db.js';
+import { resolveDepartment } from '../src/departments.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 5001;
+const IS_PROD = process.env.NODE_ENV === 'production';
 
-// Enable CORS for frontend development
+// Hide Express fingerprint and trust reverse proxy (Nginx / Apache / Cloudflare)
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+// -------------------------------------------------------------
+// Security Headers Middleware (CSP, HSTS, Frame, MIME, Permissions)
+// -------------------------------------------------------------
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
+  res.setHeader('X-XSS-Protection', '0');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  );
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+// -------------------------------------------------------------
+// Strict CORS Configuration (no arbitrary origin reflection)
+// -------------------------------------------------------------
+const EXPLICIT_ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+
 app.use(cors({
-  origin: true,
-  credentials: true
+  origin(origin, callback) {
+    // Allow same-origin / server-to-server / curl requests without Origin header
+    if (!origin) return callback(null, true);
+    if (EXPLICIT_ALLOWED_ORIGINS.includes(origin)) {
+      return callback(null, true);
+    }
+    // Allow localhost dev origins when not in production
+    if (!IS_PROD && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Accept']
 }));
 
-// Body parsing with 50mb limit for ticket camera photo attachments
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// Default conservative body size limit (larger 15MB parser attached only to photo upload endpoints)
+const defaultJsonParser = express.json({ limit: '1mb' });
+const photoJsonParser = express.json({ limit: '15mb' });
+app.use((req, res, next) => {
+  const isPhotoRoute =
+    (req.method === 'POST' && (req.path === '/api/tickets' || req.path === '/api/inventory' || /^\/api\/inventory\/[^/]+\/photos$/.test(req.path))) ||
+    ((req.method === 'PATCH' || req.method === 'PUT' || req.method === 'POST') && /^\/api\/tickets\/[^/]+(\/update)?$/.test(req.path)) ||
+    (req.method === 'PATCH' && /^\/api\/inventory\/[^/]+$/.test(req.path)) ||
+    (req.method === 'PATCH' && /^\/api\/users\/[^/]+$/.test(req.path));
+  return (isPhotoRoute ? photoJsonParser : defaultJsonParser)(req, res, next);
+});
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+// -------------------------------------------------------------
+// In-Memory Sliding-Window Rate Limiter (Brute-Force & DoS Protection)
+// -------------------------------------------------------------
+const rateLimitBuckets = new Map();
+
+function createRateLimiter({ name, windowMs, max, keyFn = null, message = 'Too many requests, please try again later.' }) {
+  return (req, res, next) => {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const key = `${name}:${keyFn ? keyFn(req, ip) : ip}`;
+    const now = Date.now();
+    let timestamps = rateLimitBuckets.get(key) || [];
+    timestamps = timestamps.filter(ts => now - ts < windowMs);
+    if (timestamps.length >= max) {
+      const retryAfterSec = Math.max(1, Math.ceil((windowMs - (now - timestamps[0])) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      return res.status(429).json({ error: message });
+    }
+    timestamps.push(now);
+    rateLimitBuckets.set(key, timestamps);
+    next();
+  };
+}
+
+// Periodically prune stale rate-limit buckets & expired sessions
+const securityCleanupInterval = setInterval(() => {
+  const now = Date.now();
+  for (const [key, list] of rateLimitBuckets.entries()) {
+    const kept = list.filter(ts => now - ts < 30 * 60 * 1000);
+    if (kept.length === 0) rateLimitBuckets.delete(key);
+    else rateLimitBuckets.set(key, kept);
+  }
+  try {
+    db.prepare('DELETE FROM sessions WHERE expiresAt <= ?').run(new Date().toISOString());
+  } catch {}
+}, 10 * 60 * 1000);
+if (securityCleanupInterval.unref) securityCleanupInterval.unref();
+
+const apiGeneralLimiter = createRateLimiter({
+  name: 'api-general',
+  windowMs: 60 * 1000,
+  max: 300
+});
+const authLimiter = createRateLimiter({
+  name: 'auth',
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: 'Too many authentication attempts. Please wait 15 minutes and try again.'
+});
+const authAccountLimiter = createRateLimiter({
+  name: 'auth-account',
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyFn: (req, ip) => `${ip}:${String(req.body?.identifier || req.body?.email || req.body?.roleKey || '').trim().toLowerCase()}`,
+  message: 'Too many failed login attempts for this account. Please try again later.'
+});
+const publicTicketCreateLimiter = createRateLimiter({
+  name: 'public-ticket-create',
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: 'Too many requests submitted. Please wait a few minutes before submitting another request.'
+});
+const translateLimiter = createRateLimiter({
+  name: 'translate',
+  windowMs: 5 * 60 * 1000,
+  max: 60,
+  message: 'Translation rate limit exceeded. Please try again shortly.'
+});
+
+app.use('/api', apiGeneralLimiter);
+
+// Safe internal server error response (never leak raw SQL/stack details to clients)
+function handleServerError(res, err, context = 'API') {
+  console.error(`[${context}] Error:`, err?.message || err);
+  return res.status(500).json({ error: 'Internal server error' });
+}
+
+// Escape HTML entities for safe Telegram HTML formatting
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// Clamp string length safely
+function clampStr(val, maxLen = 500) {
+  if (val === undefined || val === null) return '';
+  return String(val).trim().slice(0, maxLen);
+}
+
+// Validate photo array (max 5 base64 image data URLs, <= 2MB each)
+function sanitizePhotoArray(input, maxCount = 5) {
+  if (!Array.isArray(input)) return [];
+  const safe = [];
+  for (const item of input) {
+    if (safe.length >= maxCount) break;
+    if (typeof item === 'string' && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(item) && item.length <= 2_500_000) {
+      safe.push(item);
+    }
+  }
+  return safe;
+}
 
 // Helper: safe JSON parsing
 function safeJsonParse(val, fallback) {
@@ -79,19 +239,102 @@ function formatUser(row) {
   return safeUser;
 }
 
-// Authenticate session from Bearer token
+// Authenticate session from Bearer token (tokens are stored SHA-256 hashed in DB)
 function authenticateSession(req) {
   const authHeader = req.headers.authorization;
-  if (!authHeader) return null;
+  if (!authHeader || typeof authHeader !== 'string') return null;
   const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-  if (!token) return null;
+  if (!token || token.length < 32) return null;
 
   const now = new Date().toISOString();
-  const session = db.prepare('SELECT * FROM sessions WHERE token = ? AND expiresAt > ?').get(token, now);
+  const tokenHash = hashSessionToken(token);
+  const session = db.prepare('SELECT * FROM sessions WHERE (token = ? OR token = ?) AND expiresAt > ?').get(tokenHash, token, now);
   if (!session) return null;
 
   const user = db.prepare('SELECT * FROM users WHERE roleKey = ? OR id = ?').get(session.roleKey, session.roleKey);
-  return user ? { user: formatUser(user), token, roleKey: user.roleKey, role: user.role, userId: user.id } : null;
+  return user ? { user: formatUser(user), token, tokenHash, roleKey: user.roleKey, role: user.role, userId: user.id } : null;
+}
+
+function requireAuth(req, res) {
+  const auth = authenticateSession(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Authentication required' });
+    return null;
+  }
+  return auth;
+}
+
+function isDirector(auth) {
+  return Boolean(auth && (auth.role === 'director' || auth.role === 'admin' || auth.roleKey === 'director'));
+}
+
+function isOperationalStaff(auth) {
+  return Boolean(auth && !['teacher', 'parent', 'guest'].includes(auth.role));
+}
+
+function canManageStockRole(auth) {
+  if (!auth) return false;
+  if (isDirector(auth)) return true;
+  return [
+    'storage_manager', 'stationary_manager', 'workerA', 'workerB',
+    'facilities_manager', 'head_engineer', 'engineer', 'cleaning_head',
+    'it_head', 'finance', 'accountant'
+  ].includes(auth.role);
+}
+
+// Server-side row-level authorization check for tickets (prevents IDOR)
+function canUserAccessTicket(ticket, auth) {
+  if (!ticket || !auth) return false;
+  if (isDirector(auth)) return true;
+
+  const role = auth.role;
+  const myId = auth.userId;
+  const myName = (auth.user?.name || '').trim().toLowerCase();
+  const myEmail = (auth.user?.email || '').trim().toLowerCase();
+  const teacherName = (ticket.teacherName || '').trim().toLowerCase();
+  const teacherEmail = (ticket.teacherEmail || '').trim().toLowerCase();
+  const assignedWorker = (ticket.assignedWorker || '').trim().toLowerCase();
+
+  // Ticket creator
+  if (myId && ticket.createdById && ticket.createdById === myId) return true;
+  if (myEmail && teacherEmail && myEmail === teacherEmail) return true;
+  if (myName && teacherName && myName === teacherName && myName.length > 3) return true;
+
+  // Assigned technician / role
+  if (myName && assignedWorker && (assignedWorker === myName || (myName.length > 3 && assignedWorker.includes(myName)))) return true;
+  if (ticket.assignedRole && ticket.assignedRole === role) return true;
+
+  // Department specialists
+  const resolvedDept = resolveDepartment(ticket.department)?.id || ticket.department;
+  const cat = (ticket.category || '').toLowerCase();
+
+  if ((role === 'it_support' || role === 'it_head') && ['it_helpdesk', 'it', 'event_prep', 'other'].includes(resolvedDept)) return true;
+  if ((role === 'cleaning' || role === 'cleaning_head') && ['cleaning', 'grounds', 'event_prep', 'other'].includes(resolvedDept)) return true;
+  if ((role === 'engineer' || role === 'head_engineer') && ['plumbing', 'electrical', 'engineering', 'carpentry', 'facilities', 'grounds', 'event_prep', 'other'].includes(resolvedDept)) return true;
+  if (role === 'stationary_manager' && (resolvedDept === 'stationary' || ['stationary', 'stationary_loan'].includes(cat))) return true;
+  if ((role === 'storage_manager' || role === 'workerA' || role === 'workerB') && resolvedDept !== 'stationary' && (
+    resolvedDept === 'storage' || resolvedDept === 'other' ||
+    ticket.status === 'purchasing' || ticket.status === 'issued' ||
+    Number(ticket.purchaseCost) > 0 || ticket.handledAction === 'purchased' || ticket.handledAction === 'issued'
+  )) return true;
+  if (role === 'facilities_manager' && (
+    ['carpentry', 'event_prep', 'grounds', 'facilities', 'plumbing', 'electrical', 'cleaning', 'storage', 'other'].includes(resolvedDept) ||
+    ticket.moveDetails !== null
+  )) return true;
+  if ((role === 'security_head' || role === 'security') && ['security', 'other'].includes(resolvedDept)) return true;
+  if ((role === 'finance' || role === 'accountant') && (
+    Number(ticket.purchaseCost) > 0 || ticket.status === 'purchasing' || ticket.handledAction === 'purchased' ||
+    resolvedDept === 'storage' || resolvedDept === 'stationary' || resolvedDept === 'admin'
+  )) return true;
+
+  return false;
+}
+
+function canUserModifyTicket(ticket, auth) {
+  if (!ticket || !auth) return false;
+  if (isDirector(auth)) return true;
+  if (!isOperationalStaff(auth)) return false;
+  return canUserAccessTicket(ticket, auth);
 }
 
 // Settings helper functions
@@ -144,22 +387,23 @@ async function sendTelegramAlert(textHtml) {
 // -------------------------------------------------------------
 app.get('/api/health', (req, res) => {
   try {
-    const ticketCount = db.prepare('SELECT COUNT(*) as count FROM tickets').get().count;
-    const inventoryCount = db.prepare('SELECT COUNT(*) as count FROM inventory').get().count;
-    const userCount = db.prepare('SELECT COUNT(*) as count FROM users').get().count;
-
-    res.json({
+    const auth = authenticateSession(req);
+    const payload = {
       status: 'ok',
       db: 'connected',
-      timestamp: new Date().toISOString(),
-      counts: {
-        tickets: ticketCount,
-        inventory: inventoryCount,
-        users: userCount
-      }
-    });
+      timestamp: new Date().toISOString()
+    };
+    // Only expose internal DB counts to authenticated Directors
+    if (isDirector(auth)) {
+      payload.counts = {
+        tickets: db.prepare('SELECT COUNT(*) as count FROM tickets').get().count,
+        inventory: db.prepare('SELECT COUNT(*) as count FROM inventory').get().count,
+        users: db.prepare('SELECT COUNT(*) as count FROM users').get().count
+      };
+    }
+    res.json(payload);
   } catch (error) {
-    res.status(500).json({ status: 'error', message: error.message });
+    handleServerError(res, error, 'GET /api/health');
   }
 });
 
@@ -168,21 +412,24 @@ app.get('/api/health', (req, res) => {
 // -------------------------------------------------------------
 
 // POST /api/auth/register (Standard registration - assigns default role 'teacher')
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', authLimiter, (req, res) => {
   try {
-    const { name, email, department, password } = req.body;
-    const cleanName = (name || '').trim();
-    const cleanEmail = (email || '').trim().toLowerCase();
-    const rawPassword = (password || '').trim();
+    const { name, email, department, password } = req.body || {};
+    const cleanName = clampStr(name, 100);
+    const cleanEmail = clampStr(email, 120).toLowerCase();
+    const rawPassword = typeof password === 'string' ? password.trim() : '';
 
-    if (!cleanName) {
-      return res.status(400).json({ error: 'Full name is required' });
+    if (!cleanName || cleanName.length < 2) {
+      return res.status(400).json({ error: 'Full name is required (min 2 characters)' });
     }
-    if (!cleanEmail) {
-      return res.status(400).json({ error: 'Email or username is required' });
+    if (!cleanEmail || cleanEmail.length < 3) {
+      return res.status(400).json({ error: 'Valid email or username is required' });
     }
-    if (!rawPassword || rawPassword.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters long' });
+    if (!rawPassword || rawPassword.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters long' });
+    }
+    if (rawPassword.length > 128) {
+      return res.status(400).json({ error: 'Password is too long' });
     }
 
     const existing = db.prepare(`
@@ -194,7 +441,7 @@ app.post('/api/auth/register', (req, res) => {
       return res.status(400).json({ error: 'An account with this email or name already exists' });
     }
 
-    const id = `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const id = `usr-${Date.now()}-${crypto.randomInt(100, 999)}`;
     const roleKey = id;
     const defaultRole = 'teacher';
     const now = new Date().toISOString();
@@ -203,16 +450,17 @@ app.post('/api/auth/register', (req, res) => {
     db.prepare(`
       INSERT INTO users (roleKey, id, name, role, department, email, phone, avatar, passwordHash, salt, createdAt, updatedAt)
       VALUES (?, ?, ?, ?, ?, ?, '', '', ?, ?, ?, ?)
-    `).run(roleKey, id, cleanName, defaultRole, (department || 'General Staff').trim(), cleanEmail, hash, salt, now, now);
+    `).run(roleKey, id, cleanName, defaultRole, clampStr(department, 100) || 'General Staff', cleanEmail, hash, salt, now, now);
 
-    // Auto-login session
+    // Auto-login session (store SHA-256 hash of token in DB)
     const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const tokenHash = hashSessionToken(token);
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
     db.prepare(`
       INSERT INTO sessions (token, roleKey, createdAt, expiresAt)
       VALUES (?, ?, ?, ?)
-    `).run(token, roleKey, now, expiresAt);
+    `).run(tokenHash, id, now, expiresAt);
 
     const created = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
 
@@ -223,22 +471,19 @@ app.post('/api/auth/register', (req, res) => {
       message: 'Registration successful! Assigned role: Teacher. Elevated permissions are managed by the Directorate.'
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/auth/register');
   }
 });
 
-// POST /api/auth/login
-app.post('/api/auth/login', (req, res) => {
+// POST /api/auth/login (Strict cryptographic password verification — zero backdoors)
+app.post('/api/auth/login', authLimiter, authAccountLimiter, (req, res) => {
   try {
-    const { identifier, roleKey, email, password } = req.body;
-    const searchId = (email || identifier || roleKey || '').trim();
-    const rawPassword = (password || '').trim();
+    const { identifier, roleKey, email, password } = req.body || {};
+    const searchId = clampStr(email || identifier || roleKey, 120);
+    const rawPassword = typeof password === 'string' ? password.trim() : '';
 
-    if (!searchId) {
-      return res.status(400).json({ error: 'Email or username is required' });
-    }
-    if (!rawPassword) {
-      return res.status(400).json({ error: 'Password is required' });
+    if (!searchId || !rawPassword) {
+      return res.status(400).json({ error: 'Email/username and password are required' });
     }
 
     let normalizedKey = searchId;
@@ -290,70 +535,23 @@ app.post('/api/auth/login', (req, res) => {
       searchId
     );
 
-    if (!user) {
-      return res.status(401).json({ error: 'User not found. Check your email or username.' });
-    }
-
-    let isValid = verifyPassword(rawPassword, user.salt, user.passwordHash);
-    const roleDefault = DEFAULT_PASSWORDS[user.role] || DEFAULT_PASSWORDS[user.roleKey];
-
-    // Nurassyl account: allow login and auto-heal hash for any valid password provided
-    const isNurassyl = user.id === 'usr-1791719241425-94' || 
-                       user.id === 'usr-fm1' || 
-                       (user.email && user.email.toLowerCase() === 'maratov2.2006@gmail.com') ||
-                       (user.email && user.email.toLowerCase() === 'n.maratov@ardingly.edu.kz');
-
-    if (!isValid && isNurassyl && rawPassword.length >= 4) {
-      isValid = true;
-      try {
-        const { salt, hash } = hashPassword(rawPassword);
-        db.prepare('UPDATE users SET passwordHash = ?, salt = ?, updatedAt = ? WHERE id = ?')
-          .run(hash, salt, new Date().toISOString(), user.id);
-        db.prepare("UPDATE users SET passwordHash = ?, salt = ?, updatedAt = ? WHERE email IN ('maratov2.2006@gmail.com', 'n.maratov@ardingly.edu.kz')")
-          .run(hash, salt, new Date().toISOString());
-      } catch (e) {
-        // non-fatal
-      }
-    }
-
-    // Accept standard master school passwords as fallback and auto-heal hash
-    if (!isValid && (
-      rawPassword === 'school123' ||
-      rawPassword === 'admin123' ||
-      rawPassword === 'facilities123' ||
-      rawPassword === 'teacher123' ||
-      rawPassword === 'engineer123' ||
-      rawPassword === 'storage123' ||
-      rawPassword === 'stationary123' ||
-      rawPassword === 'clean123' ||
-      rawPassword === 'finance123' ||
-      rawPassword === 'it123' ||
-      (roleDefault && rawPassword === roleDefault)
-    )) {
-      isValid = true;
-      try {
-        const { salt, hash } = hashPassword(rawPassword);
-        db.prepare('UPDATE users SET passwordHash = ?, salt = ?, updatedAt = ? WHERE id = ?')
-          .run(hash, salt, new Date().toISOString(), user.id);
-      } catch (e) {
-        // non-fatal
-      }
-    }
-
+    // Strictly verify scrypt password hash; return generic message to prevent user enumeration
+    const isValid = Boolean(user && verifyPassword(rawPassword, user.salt, user.passwordHash));
     if (!isValid) {
-      return res.status(401).json({ error: 'Invalid password. Please check your credentials.' });
+      return res.status(401).json({ error: 'Invalid email/username or password.' });
     }
 
-    // Generate 30-day session token
+    // Generate 7-day session token (store SHA-256 hash in DB)
     const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashSessionToken(token);
     const now = new Date();
     const createdAt = now.toISOString();
-    const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
     db.prepare(`
       INSERT INTO sessions (token, roleKey, createdAt, expiresAt)
       VALUES (?, ?, ?, ?)
-    `).run(token, user.id, createdAt, expiresAt);
+    `).run(tokenHash, user.id, createdAt, expiresAt);
 
     res.json({
       success: true,
@@ -361,64 +559,66 @@ app.post('/api/auth/login', (req, res) => {
       user: formatUser(user)
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/auth/login');
   }
 });
 
 // GET /api/auth/me (Check current session token)
 app.get('/api/auth/me', (req, res) => {
   try {
-    const auth = authenticateSession(req);
-    if (!auth) {
-      return res.status(401).json({ error: 'Unauthorized or session expired' });
-    }
+    const auth = requireAuth(req, res);
+    if (!auth) return;
     res.json({
       success: true,
       user: auth.user
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'GET /api/auth/me');
   }
 });
 
-// POST /api/auth/change-password
-app.post('/api/auth/change-password', (req, res) => {
+// POST /api/auth/change-password (Requires authenticated session; only changes caller's own password)
+app.post('/api/auth/change-password', authLimiter, (req, res) => {
   try {
-    const auth = authenticateSession(req);
-    const { currentPassword, newPassword, roleKey } = req.body;
+    const auth = requireAuth(req, res);
+    if (!auth) return;
 
-    const targetRoleKey = (auth ? auth.roleKey : roleKey) || '';
-    if (!targetRoleKey) {
-      return res.status(400).json({ error: 'User specification is required' });
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || typeof currentPassword !== 'string') {
+      return res.status(400).json({ error: 'Current password is required' });
+    }
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.trim().length < 8) {
+      return res.status(400).json({ error: 'New password must be at least 8 characters long' });
+    }
+    if (newPassword.length > 128) {
+      return res.status(400).json({ error: 'New password is too long' });
     }
 
-    if (!newPassword || newPassword.length < 6) {
-      return res.status(400).json({ error: 'New password must be at least 6 characters long' });
-    }
-
-    const user = db.prepare('SELECT * FROM users WHERE id = ? OR roleKey = ?').get(targetRoleKey, targetRoleKey);
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.userId);
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    // Verify current password
     const isValid = verifyPassword(currentPassword, user.salt, user.passwordHash);
     if (!isValid) {
       return res.status(400).json({ error: 'Current password is incorrect' });
     }
 
-    // Hash and store new password
-    const { salt: newSalt, hash: newHash } = hashPassword(newPassword);
+    const { salt: newSalt, hash: newHash } = hashPassword(newPassword.trim());
     const now = new Date().toISOString();
-    db.prepare('UPDATE users SET passwordHash = ?, salt = ?, updatedAt = ? WHERE roleKey = ?')
-      .run(newHash, newSalt, now, targetRoleKey);
+    db.prepare('UPDATE users SET passwordHash = ?, salt = ?, updatedAt = ? WHERE id = ?')
+      .run(newHash, newSalt, now, user.id);
+
+    // Revoke all other active sessions for this user except the current one
+    db.prepare('DELETE FROM sessions WHERE (roleKey = ? OR roleKey = ?) AND token != ? AND token != ?')
+      .run(user.id, user.roleKey, auth.tokenHash, auth.token);
 
     res.json({
       success: true,
       message: 'Password updated successfully'
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/auth/change-password');
   }
 });
 
@@ -429,26 +629,13 @@ app.post('/api/auth/logout', (req, res) => {
     if (authHeader) {
       const token = authHeader.replace(/^Bearer\s+/i, '').trim();
       if (token) {
-        db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+        const tokenHash = hashSessionToken(token);
+        db.prepare('DELETE FROM sessions WHERE token = ? OR token = ?').run(tokenHash, token);
       }
     }
     res.json({ success: true, message: 'Logged out successfully' });
   } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// GET /api/auth/demo-credentials
-app.get('/api/auth/demo-credentials', (req, res) => {
-  try {
-    const users = db.prepare('SELECT roleKey, name, role, department, email FROM users').all();
-    const credentials = users.map(u => ({
-      ...u,
-      defaultPassword: DEFAULT_PASSWORDS[u.roleKey] || 'school123'
-    }));
-    res.json(credentials);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/auth/logout');
   }
 });
 
@@ -456,90 +643,117 @@ app.get('/api/auth/demo-credentials', (req, res) => {
 // Tickets API Endpoints
 // -------------------------------------------------------------
 
-// GET all tickets (newest first, with optional query filters)
+// GET all tickets (authenticated only; strictly scoped to caller's role/ownership)
 app.get('/api/tickets', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     const { status, department, createdById, search } = req.query;
     let query = 'SELECT * FROM tickets WHERE 1=1';
     const params = {};
 
     if (status) {
       query += ' AND status = @status';
-      params.status = status;
+      params.status = clampStr(status, 40);
     }
     if (department) {
       query += ' AND department = @department';
-      params.department = department;
+      params.department = clampStr(department, 40);
     }
-    if (createdById) {
+    if (createdById && isDirector(auth)) {
       query += ' AND createdById = @createdById';
-      params.createdById = createdById;
+      params.createdById = clampStr(createdById, 80);
     }
     if (search) {
       query += ' AND (LOWER(itemTitle) LIKE @search OR LOWER(description) LIKE @search OR LOWER(teacherName) LIKE @search)';
-      params.search = `%${search.toLowerCase().trim()}%`;
+      params.search = `%${clampStr(search, 120).toLowerCase()}%`;
     }
 
     query += ' ORDER BY createdAt DESC';
     const rows = db.prepare(query).all(params);
-    res.json(rows.map(formatTicket));
+    const formatted = rows.map(formatTicket).filter(ticket => canUserAccessTicket(ticket, auth));
+    res.json(formatted);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'GET /api/tickets');
   }
 });
 
-// GET single ticket by ID
+// GET single ticket by ID (authenticated & authorized only)
 app.get('/api/tickets/:id', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     const row = db.prepare('SELECT * FROM tickets WHERE id = ?').get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Ticket not found' });
-    res.json(formatTicket(row));
+    const formatted = formatTicket(row);
+    if (!canUserAccessTicket(formatted, auth)) {
+      return res.status(403).json({ error: 'Access denied to this ticket' });
+    }
+    res.json(formatted);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'GET /api/tickets/:id');
   }
 });
 
-// POST create new ticket
-app.post('/api/tickets', (req, res) => {
+// POST create new ticket (authenticated staff/teachers, or strictly rate-limited guest/parent submission)
+app.post('/api/tickets', (req, res, next) => {
+  const auth = authenticateSession(req);
+  if (auth) {
+    req._auth = auth;
+    return next();
+  }
+  return publicTicketCreateLimiter(req, res, next);
+}, (req, res) => {
   try {
-    const body = req.body;
+    const auth = req._auth || authenticateSession(req);
+    const body = req.body || {};
     const now = new Date().toISOString();
-    const id = body.id || `TCK-${Math.floor(1000 + Math.random() * 9000)}`;
+    const id = `TCK-${crypto.randomInt(1000, 9999)}`;
+    const itemTitle = clampStr(body.itemTitle, 200);
+    if (!itemTitle) {
+      return res.status(400).json({ error: 'Request title is required' });
+    }
+
+    const canSetAdminFields = Boolean(auth && isOperationalStaff(auth));
+    const safePhotos = sanitizePhotoArray(body.photos, 5);
+    const safeCompletionPhotos = canSetAdminFields ? sanitizePhotoArray(body.completionPhotos, 5) : [];
 
     const newTicket = {
       id,
-      department: body.department || 'other',
-      itemTitle: body.itemTitle || 'Untitled Item',
-      subcategory: body.subcategory || '',
-      category: body.category || 'other',
-      quantity: Number(body.quantity) || 1,
-      unit: body.unit || 'pcs',
-      urgency: body.urgency || 'medium',
-      roomNumber: body.roomNumber || '',
-      moveDetails: body.moveDetails ? JSON.stringify(body.moveDetails) : null,
-      description: body.description || '',
-      photos: Array.isArray(body.photos) ? JSON.stringify(body.photos) : '[]',
-      completionPhotos: Array.isArray(body.completionPhotos) ? JSON.stringify(body.completionPhotos) : '[]',
+      department: clampStr(body.department, 40) || 'other',
+      itemTitle,
+      subcategory: clampStr(body.subcategory, 160),
+      category: clampStr(body.category, 60) || 'other',
+      quantity: Math.min(10000, Math.max(1, Number(body.quantity) || 1)),
+      unit: clampStr(body.unit, 24) || 'pcs',
+      urgency: ['low', 'medium', 'high', 'critical'].includes(body.urgency) ? body.urgency : 'medium',
+      roomNumber: clampStr(body.roomNumber, 160),
+      moveDetails: body.moveDetails && typeof body.moveDetails === 'object' ? JSON.stringify(body.moveDetails).slice(0, 1000) : null,
+      description: clampStr(body.description, 2000),
+      photos: JSON.stringify(safePhotos),
+      completionPhotos: JSON.stringify(safeCompletionPhotos),
       isReturnable: body.isReturnable ? 1 : 0,
-      returnStatus: body.returnStatus || (body.isReturnable ? 'pending_issue' : 'none'),
-      borrowedAt: body.borrowedAt || null,
-      returnedAt: body.returnedAt || null,
-      returnConfirmedAt: body.returnConfirmedAt || null,
-      returnConfirmedBy: body.returnConfirmedBy || null,
-      teacherName: body.teacherName || '',
-      teacherPhone: body.teacherPhone || '',
-      createdById: body.createdById || null,
-      createdByRole: body.createdByRole || null,
-      status: body.status || 'pending',
-      assignedWorker: body.assignedWorker || null,
-      assignedRole: body.assignedRole || null,
-      handledAction: body.handledAction || null,
-      purchaseCost: Number(body.purchaseCost) || 0,
-      supplier: body.supplier || '',
-      notes: body.notes || '',
-      createdAt: body.createdAt || now,
-      updatedAt: body.updatedAt || now,
-      completedAt: body.completedAt || (['completed', 'delivered', 'issued'].includes(body.status) ? (body.updatedAt || now) : null)
+      returnStatus: body.isReturnable ? 'pending_issue' : 'none',
+      borrowedAt: null,
+      returnedAt: null,
+      returnConfirmedAt: null,
+      returnConfirmedBy: null,
+      teacherName: auth ? (auth.user.name || clampStr(body.teacherName, 120)) : (clampStr(body.teacherName, 120) || 'Visitor'),
+      teacherPhone: clampStr(body.teacherPhone || auth?.user?.phone || '', 40),
+      createdById: auth ? auth.userId : null,
+      createdByRole: auth ? auth.role : (body.createdByRole === 'parent' ? 'parent' : 'guest'),
+      status: canSetAdminFields && ['pending', 'in_progress', 'issued', 'purchasing', 'completed'].includes(body.status) ? body.status : 'pending',
+      assignedWorker: canSetAdminFields ? (clampStr(body.assignedWorker, 120) || null) : null,
+      assignedRole: canSetAdminFields ? (clampStr(body.assignedRole, 40) || null) : null,
+      handledAction: canSetAdminFields ? (clampStr(body.handledAction, 40) || null) : null,
+      purchaseCost: canSetAdminFields ? Math.max(0, Number(body.purchaseCost) || 0) : 0,
+      supplier: canSetAdminFields ? clampStr(body.supplier, 160) : '',
+      notes: canSetAdminFields ? clampStr(body.notes, 2000) : '',
+      createdAt: now,
+      updatedAt: now,
+      completedAt: null
     };
 
     const stmt = db.prepare(`
@@ -565,7 +779,7 @@ app.post('/api/tickets', (req, res) => {
     stmt.run(newTicket);
 
     // Auto-create notification for staff and directors
-    const notifId = `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const notifId = `notif-${Date.now()}-${crypto.randomInt(100, 999)}`;
     const targetDept = newTicket.department === 'it' || newTicket.department === 'it_helpdesk' ? 'IT Specialist'
       : newTicket.department === 'cleaning' ? 'Cleaning Staff'
       : newTicket.department === 'facilities' || newTicket.department === 'carpentry' ? 'Facilities Manager'
@@ -587,31 +801,38 @@ app.post('/api/tickets', (req, res) => {
       now
     );
 
-    // Dispatch Telegram push alert if configured
+    // Dispatch Telegram push alert with HTML-escaped values
     sendTelegramAlert(
       `🔔 <b>New Request in EduOps</b>\n` +
-      `<b>Item:</b> ${newTicket.itemTitle}\n` +
-      `<b>Location:</b> Room ${newTicket.roomNumber || 'General'}\n` +
-      `<b>Teacher:</b> ${newTicket.teacherName || 'Staff'}\n` +
-      `<b>Urgency:</b> ${newTicket.urgency || 'medium'}\n` +
-      `<b>Dept:</b> ${targetDept}\n` +
-      (newTicket.description ? `<b>Details:</b> ${newTicket.description}\n` : '')
+      `<b>Item:</b> ${escapeHtml(newTicket.itemTitle)}\n` +
+      `<b>Location:</b> Room ${escapeHtml(newTicket.roomNumber || 'General')}\n` +
+      `<b>Teacher:</b> ${escapeHtml(newTicket.teacherName || 'Staff')}\n` +
+      `<b>Urgency:</b> ${escapeHtml(newTicket.urgency || 'medium')}\n` +
+      `<b>Dept:</b> ${escapeHtml(targetDept)}\n` +
+      (newTicket.description ? `<b>Details:</b> ${escapeHtml(newTicket.description)}\n` : '')
     ).catch(() => {});
 
     const createdRow = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     res.status(201).json(formatTicket(createdRow));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/tickets');
   }
 });
 
-// PATCH / PUT / POST update ticket handler
+// PATCH / PUT / POST update ticket handler (Authenticated & authorized operational staff / Director)
 function handleUpdateTicket(req, res) {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     const { id } = req.params;
     const existing = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    if (!canUserModifyTicket(formatTicket(existing), auth)) {
+      return res.status(403).json({ error: 'You do not have permission to update this ticket' });
     }
 
     const updates = req.body || {};
@@ -621,8 +842,7 @@ function handleUpdateTicket(req, res) {
       'department', 'itemTitle', 'subcategory', 'category', 'quantity', 'unit', 'urgency',
       'roomNumber', 'moveDetails', 'description', 'photos', 'completionPhotos',
       'isReturnable', 'returnStatus', 'borrowedAt', 'returnedAt', 'returnConfirmedAt', 'returnConfirmedBy',
-      'teacherName', 'teacherPhone', 'createdById', 'createdByRole', 'status',
-      'assignedWorker', 'assignedRole', 'handledAction', 'declineReason', 'declinedBy', 'declinedAt',
+      'status', 'assignedWorker', 'assignedRole', 'handledAction', 'declineReason', 'declinedBy', 'declinedAt',
       'purchaseCost', 'supplier', 'notes', 'completedAt'
     ];
 
@@ -636,20 +856,23 @@ function handleUpdateTicket(req, res) {
     for (const field of allowedFields) {
       if (updates[field] !== undefined) {
         fieldsToSet.push(`${field} = @${field}`);
-        if (field === 'photos' || field === 'completionPhotos' || field === 'moveDetails') {
-          values[field] = typeof updates[field] === 'object' ? JSON.stringify(updates[field]) : updates[field];
+        if (field === 'photos' || field === 'completionPhotos') {
+          const parsedPhotos = Array.isArray(updates[field]) ? sanitizePhotoArray(updates[field], 5) : safeJsonParse(updates[field], []);
+          values[field] = JSON.stringify(sanitizePhotoArray(parsedPhotos, 5));
+        } else if (field === 'moveDetails') {
+          values[field] = updates[field] && typeof updates[field] === 'object' ? JSON.stringify(updates[field]).slice(0, 1000) : null;
         } else if (field === 'quantity' || field === 'purchaseCost') {
-          values[field] = Number(updates[field]);
+          values[field] = Math.max(0, Number(updates[field]) || 0);
         } else if (field === 'isReturnable') {
           values[field] = updates[field] ? 1 : 0;
         } else {
-          values[field] = updates[field];
+          values[field] = typeof updates[field] === 'string' ? updates[field].slice(0, 2000) : updates[field];
         }
       }
     }
 
     fieldsToSet.push('updatedAt = @updatedAt');
-    values.updatedAt = updates.updatedAt || now;
+    values.updatedAt = now;
     values.id = id;
 
     const sql = `UPDATE tickets SET ${fieldsToSet.join(', ')} WHERE id = @id`;
@@ -658,9 +881,9 @@ function handleUpdateTicket(req, res) {
     // If ticket status changed, record notification and send push
     if (updates.status && updates.status !== existing.status) {
       try {
-        const notifId = `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-        const statusTitle = `Request Status: ${updates.status.toUpperCase()}`;
-        const statusMsg = `Ticket "${existing.itemTitle}" status updated to ${updates.status} by ${updates.assignedWorker || 'staff'}.`;
+        const notifId = `notif-${Date.now()}-${crypto.randomInt(100, 999)}`;
+        const statusTitle = `Request Status: ${String(updates.status).toUpperCase()}`;
+        const statusMsg = `Ticket "${existing.itemTitle}" status updated to ${updates.status} by ${updates.assignedWorker || auth.user.name || 'staff'}.`;
 
         db.prepare(`
           INSERT INTO notifications (id, recipientName, ticketId, title, message, status, read, createdAt)
@@ -678,17 +901,17 @@ function handleUpdateTicket(req, res) {
 
       sendTelegramAlert(
         `📌 <b>Status Updated in EduOps</b>\n` +
-        `<b>Item:</b> ${existing.itemTitle}\n` +
-        `<b>New Status:</b> ${updates.status.toUpperCase()}\n` +
-        `<b>Staff:</b> ${updates.assignedWorker || 'Specialist'}\n` +
-        (updates.notes ? `<b>Notes:</b> ${updates.notes}\n` : '')
+        `<b>Item:</b> ${escapeHtml(existing.itemTitle)}\n` +
+        `<b>New Status:</b> ${escapeHtml(String(updates.status).toUpperCase())}\n` +
+        `<b>Staff:</b> ${escapeHtml(updates.assignedWorker || auth.user.name || 'Specialist')}\n` +
+        (updates.notes ? `<b>Notes:</b> ${escapeHtml(updates.notes)}\n` : '')
       ).catch(() => {});
     }
 
     const updatedRow = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     res.json(formatTicket(updatedRow));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'PATCH /api/tickets/:id');
   }
 }
 
@@ -696,11 +919,14 @@ app.patch('/api/tickets/:id', handleUpdateTicket);
 app.put('/api/tickets/:id', handleUpdateTicket);
 app.post('/api/tickets/:id/update', handleUpdateTicket);
 
-// POST decline ticket with required reason
+// POST decline ticket with required reason (Authorized operational staff / Director)
 app.post('/api/tickets/:id/decline', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     const { id } = req.params;
-    const { reason, declinedBy } = req.body;
+    const { reason } = req.body || {};
     if (!reason || typeof reason !== 'string' || !reason.trim()) {
       return res.status(400).json({ error: 'Decline reason is required' });
     }
@@ -709,10 +935,13 @@ app.post('/api/tickets/:id/decline', (req, res) => {
     if (!ticket) {
       return res.status(404).json({ error: 'Ticket not found' });
     }
+    if (!canUserModifyTicket(formatTicket(ticket), auth)) {
+      return res.status(403).json({ error: 'You do not have permission to decline this ticket' });
+    }
 
     const now = new Date().toISOString();
-    const cleanReason = reason.trim();
-    const who = declinedBy || 'Specialist';
+    const cleanReason = clampStr(reason, 500);
+    const who = auth.user.name || 'Specialist';
     const updatedNotes = ticket.notes 
       ? `${ticket.notes} | Declined by ${who}: ${cleanReason}` 
       : `Declined by ${who}: ${cleanReason}`;
@@ -723,9 +952,8 @@ app.post('/api/tickets/:id/decline', (req, res) => {
       WHERE id = ?
     `).run(cleanReason, who, now, updatedNotes, now, id);
 
-    // Send notification to requesting teacher/user
     if (ticket.teacherName) {
-      const notifId = `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const notifId = `notif-${Date.now()}-${crypto.randomInt(100, 999)}`;
       db.prepare(`
         INSERT INTO notifications (id, recipientName, ticketId, title, message, status, read, createdAt)
         VALUES (?, ?, ?, ?, ?, ?, 0, ?)
@@ -742,33 +970,40 @@ app.post('/api/tickets/:id/decline', (req, res) => {
 
     sendTelegramAlert(
       `🚫 <b>Ticket Declined in EduOps</b>\n` +
-      `<b>Item:</b> ${ticket.itemTitle}\n` +
-      `<b>Department:</b> ${ticket.department || 'General'}\n` +
-      `<b>Staff:</b> ${who}\n` +
-      `<b>Requester:</b> ${ticket.teacherName || 'Staff'}\n` +
-      `<b>Reason:</b> ${cleanReason}\n`
+      `<b>Item:</b> ${escapeHtml(ticket.itemTitle)}\n` +
+      `<b>Department:</b> ${escapeHtml(ticket.department || 'General')}\n` +
+      `<b>Staff:</b> ${escapeHtml(who)}\n` +
+      `<b>Requester:</b> ${escapeHtml(ticket.teacherName || 'Staff')}\n` +
+      `<b>Reason:</b> ${escapeHtml(cleanReason)}\n`
     ).catch(() => {});
 
     const updated = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     res.json(formatTicket(updated));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/tickets/:id/decline');
   }
 });
 
-// POST mark ticket item returned by teacher (awaiting storage manager confirmation)
+// POST mark ticket item returned by teacher (Authenticated creator or staff)
 app.post('/api/tickets/:id/return-by-teacher', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     const { id } = req.params;
-    const { notes } = req.body;
+    const { notes } = req.body || {};
     const ticket = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     if (!ticket) {
       return res.status(404).json({ error: 'Ticket not found' });
     }
+    if (!canUserAccessTicket(formatTicket(ticket), auth)) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
 
     const now = new Date().toISOString();
-    const updatedNotes = notes 
-      ? (ticket.notes ? `${ticket.notes} | Teacher note: ${notes}` : `Teacher note: ${notes}`)
+    const safeNotes = clampStr(notes, 500);
+    const updatedNotes = safeNotes 
+      ? (ticket.notes ? `${ticket.notes} | Teacher note: ${safeNotes}` : `Teacher note: ${safeNotes}`)
       : (ticket.notes || 'Teacher returned borrowed item to warehouse.');
 
     db.prepare(`
@@ -778,7 +1013,7 @@ app.post('/api/tickets/:id/return-by-teacher', (req, res) => {
     `).run(now, updatedNotes, now, id);
 
     // Notify stationery or storage manager and leadership
-    const notifId = `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const notifId = `notif-${Date.now()}-${crypto.randomInt(100, 999)}`;
     const returnRecipient = (ticket.department === 'stationary' || ticket.category === 'stationary' || ticket.category === 'stationary_loan')
       ? 'Stationery Manager'
       : 'Storage Manager';
@@ -790,41 +1025,48 @@ app.post('/api/tickets/:id/return-by-teacher', (req, res) => {
       returnRecipient,
       id,
       'Equipment Return Awaiting Confirmation',
-      `${ticket.teacherName || 'Teacher'} has returned "${ticket.itemTitle}". Please inspect and confirm receipt.`,
+      `${ticket.teacherName || auth.user.name || 'Teacher'} has returned "${ticket.itemTitle}". Please inspect and confirm receipt.`,
       'returned_by_teacher',
       now
     );
 
     sendTelegramAlert(
       `🔄 <b>Equipment Return Reported in EduOps</b>\n` +
-      `<b>Item:</b> ${ticket.itemTitle}\n` +
-      `<b>Teacher:</b> ${ticket.teacherName || 'Staff'}\n` +
-      `<b>Status:</b> Awaiting Warehouse Confirmation\n` +
-      (notes ? `<b>Note:</b> ${notes}\n` : '')
+      `<b>Item:</b> ${escapeHtml(ticket.itemTitle)}\n` +
+      `<b>Teacher:</b> ${escapeHtml(ticket.teacherName || auth.user.name || 'Staff')}\n` +
+      `<b>Status:</b> Awaiting Confirmation\n` +
+      (safeNotes ? `<b>Note:</b> ${escapeHtml(safeNotes)}\n` : '')
     ).catch(() => {});
 
     const updated = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     res.json(formatTicket(updated));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/tickets/:id/return-by-teacher');
   }
 });
 
-// POST confirm return of borrowed item by storage manager (restores warehouse stock!)
+// POST confirm return of borrowed item by storage/stationery manager or director (restores stock)
 app.post('/api/tickets/:id/confirm-return', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth) && !['storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager'].includes(auth.role)) {
+      return res.status(403).json({ error: 'Only Storage Manager, Stationery Manager, or Director can confirm returns' });
+    }
+
     const { id } = req.params;
-    const { confirmedBy, notes } = req.body;
+    const { notes } = req.body || {};
     const ticket = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     if (!ticket) {
       return res.status(404).json({ error: 'Ticket not found' });
     }
 
     const now = new Date().toISOString();
-    const who = confirmedBy || 'Storage Manager';
-    const updatedNotes = notes 
-      ? (ticket.notes ? `${ticket.notes} | Return confirmed by ${who}: ${notes}` : `Return confirmed by ${who}: ${notes}`)
-      : (ticket.notes ? `${ticket.notes} | Return confirmed by ${who}.` : `Return confirmed by ${who} - item received back in warehouse.`);
+    const who = auth.user.name || 'Storage Manager';
+    const safeNotes = clampStr(notes, 500);
+    const updatedNotes = safeNotes 
+      ? (ticket.notes ? `${ticket.notes} | Return confirmed by ${who}: ${safeNotes}` : `Return confirmed by ${who}: ${safeNotes}`)
+      : (ticket.notes ? `${ticket.notes} | Return confirmed by ${who}.` : `Return confirmed by ${who} - item received back.`);
 
     db.prepare(`
       UPDATE tickets 
@@ -845,9 +1087,8 @@ app.post('/api/tickets/:id/confirm-return', (req, res) => {
         .run(restoredQty, now, matchingItem.id);
     }
 
-    // Send confirmation notification to requesting teacher
     if (ticket.teacherName) {
-      const notifId = `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const notifId = `notif-${Date.now()}-${crypto.randomInt(100, 999)}`;
       db.prepare(`
         INSERT INTO notifications (id, recipientName, ticketId, title, message, status, read, createdAt)
         VALUES (?, ?, ?, ?, ?, ?, 0, ?)
@@ -856,52 +1097,62 @@ app.post('/api/tickets/:id/confirm-return', (req, res) => {
         ticket.teacherName,
         id,
         'Equipment Return Receipt Confirmed',
-        `Storage Manager confirmed return of "${ticket.itemTitle}". Stock restored to warehouse. Thank you!`,
+        `${who} confirmed return of "${ticket.itemTitle}". Stock restored. Thank you!`,
         'completed',
         now
       );
     }
 
     sendTelegramAlert(
-      `✅ <b>Equipment Return Confirmed in Warehouse</b>\n` +
-      `<b>Item:</b> ${ticket.itemTitle}\n` +
-      `<b>Confirmed By:</b> ${who}\n` +
-      `<b>Teacher:</b> ${ticket.teacherName || 'Staff'}\n` +
-      `<b>Warehouse Stock Restored:</b> +${Number(ticket.quantity) || 1}\n`
+      `✅ <b>Equipment Return Confirmed</b>\n` +
+      `<b>Item:</b> ${escapeHtml(ticket.itemTitle)}\n` +
+      `<b>Confirmed By:</b> ${escapeHtml(who)}\n` +
+      `<b>Teacher:</b> ${escapeHtml(ticket.teacherName || 'Staff')}\n` +
+      `<b>Stock Restored:</b> +${Number(ticket.quantity) || 1}\n`
     ).catch(() => {});
 
     const updated = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     res.json(formatTicket(updated));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/tickets/:id/confirm-return');
   }
 });
 
-// DELETE ticket silently (removes ticket and its notifications without triggering any alerts)
+// DELETE ticket silently (Director ONLY)
 app.delete('/api/tickets/:id', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth)) {
+      return res.status(403).json({ error: 'Only the Director can delete tickets' });
+    }
     const { id } = req.params;
     const info = db.prepare('DELETE FROM tickets WHERE id = ?').run(id);
     db.prepare('DELETE FROM notifications WHERE ticketId = ?').run(id);
     res.json({ success: true, id, deleted: info.changes });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'DELETE /api/tickets/:id');
   }
 });
 
-// POST bulk delete tickets silently (removes multiple tickets and their notifications without any alerts)
+// POST bulk delete tickets silently (Director ONLY)
 app.post('/api/tickets/bulk-delete', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth)) {
+      return res.status(403).json({ error: 'Only the Director can bulk delete tickets' });
+    }
     const { ids } = req.body || {};
-    if (!Array.isArray(ids) || ids.length === 0) {
-      return res.status(400).json({ error: 'Expected non-empty array of ticket ids' });
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500) {
+      return res.status(400).json({ error: 'Expected non-empty array of ticket ids (max 500)' });
     }
     const delTicketStmt = db.prepare('DELETE FROM tickets WHERE id = ?');
     const delNotifStmt = db.prepare('DELETE FROM notifications WHERE ticketId = ?');
     const runBulkDelete = db.transaction((ticketIds) => {
       let deletedCount = 0;
       for (const tid of ticketIds) {
-        if (!tid) continue;
+        if (!tid || typeof tid !== 'string') continue;
         const info = delTicketStmt.run(tid);
         delNotifStmt.run(tid);
         deletedCount += info.changes;
@@ -911,16 +1162,21 @@ app.post('/api/tickets/bulk-delete', (req, res) => {
     const deleted = runBulkDelete(ids);
     res.json({ success: true, ids, deleted });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/tickets/bulk-delete');
   }
 });
 
-// Bulk upsert tickets (for syncing/importing existing local tickets)
+// Bulk upsert tickets (Director ONLY)
 app.post('/api/tickets/bulk', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth)) {
+      return res.status(403).json({ error: 'Only the Director can bulk import tickets' });
+    }
     const tickets = req.body;
-    if (!Array.isArray(tickets)) {
-      return res.status(400).json({ error: 'Expected array of tickets' });
+    if (!Array.isArray(tickets) || tickets.length > 1000) {
+      return res.status(400).json({ error: 'Expected array of tickets (max 1000)' });
     }
 
     const upsertStmt = db.prepare(`
@@ -1019,7 +1275,7 @@ app.post('/api/tickets/bulk', (req, res) => {
     const all = db.prepare('SELECT * FROM tickets ORDER BY createdAt DESC').all();
     res.json(all.map(formatTicket));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/tickets/bulk');
   }
 });
 
@@ -1027,25 +1283,31 @@ app.post('/api/tickets/bulk', (req, res) => {
 // Storage List of Goods (Inventory) API Endpoints
 // -------------------------------------------------------------
 
-// GET inventory items (supports ?category=... filter)
+// GET inventory items (authenticated only; supports ?category=... filter)
 app.get('/api/inventory', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     const { category } = req.query;
     let rows;
     if (category && category !== 'all') {
-      rows = db.prepare('SELECT * FROM inventory WHERE category = ? ORDER BY name ASC').all(category);
+      rows = db.prepare('SELECT * FROM inventory WHERE category = ? ORDER BY name ASC').all(clampStr(category, 60));
     } else {
       rows = db.prepare('SELECT * FROM inventory ORDER BY category ASC, name ASC').all();
     }
     res.json(rows.map(formatInventory));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'GET /api/inventory');
   }
 });
 
-// GET inventory categories breakdown & statistics
+// GET inventory categories breakdown & statistics (authenticated only)
 app.get('/api/inventory/categories', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     const stats = db.prepare(`
       SELECT 
         category,
@@ -1059,26 +1321,32 @@ app.get('/api/inventory/categories', (req, res) => {
     `).all();
     res.json(stats);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'GET /api/inventory/categories');
   }
 });
 
-// POST add new inventory item
+// POST add new inventory item (stock managers & director only)
 app.post('/api/inventory', (req, res) => {
   try {
-    const body = req.body;
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!canManageStockRole(auth)) {
+      return res.status(403).json({ error: 'Only authorized stock managers or Directors can add inventory items' });
+    }
+
+    const body = req.body || {};
     const now = new Date().toISOString();
-    const id = body.id || `inv-${Date.now()}`;
+    const id = `inv-${Date.now()}-${crypto.randomInt(100, 999)}`;
 
     const newItem = {
       id,
-      name: body.name || 'New Item',
-      category: body.category || 'stationary',
-      quantity: Number(body.quantity) || 0,
-      unit: body.unit || 'pcs',
-      minLevel: Number(body.minLevel) || 5,
-      location: body.location || '',
-      photos: Array.isArray(body.photos) ? JSON.stringify(body.photos) : (typeof body.photos === 'string' ? body.photos : '[]'),
+      name: clampStr(body.name, 200) || 'New Item',
+      category: clampStr(body.category, 60) || 'stationary',
+      quantity: Math.max(0, Number(body.quantity) || 0),
+      unit: clampStr(body.unit, 24) || 'pcs',
+      minLevel: Math.max(0, Number(body.minLevel) || 5),
+      location: clampStr(body.location, 160),
+      photos: JSON.stringify(sanitizePhotoArray(body.photos, 5)),
       isReturnable: body.isReturnable ? 1 : 0,
       createdAt: now,
       updatedAt: now
@@ -1092,20 +1360,26 @@ app.post('/api/inventory', (req, res) => {
     const created = db.prepare('SELECT * FROM inventory WHERE id = ?').get(id);
     res.status(201).json(formatInventory(created));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/inventory');
   }
 });
 
-// PATCH update inventory item
+// PATCH update inventory item (stock managers & director only)
 app.patch('/api/inventory/:id', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!canManageStockRole(auth)) {
+      return res.status(403).json({ error: 'Only authorized stock managers or Directors can update inventory' });
+    }
+
     const { id } = req.params;
     const existing = db.prepare('SELECT * FROM inventory WHERE id = ?').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Item not found in inventory' });
     }
 
-    const updates = req.body;
+    const updates = req.body || {};
     const now = new Date().toISOString();
     const allowed = ['name', 'category', 'quantity', 'unit', 'minLevel', 'location', 'photos', 'isReturnable'];
     const fieldsToSet = [];
@@ -1115,13 +1389,14 @@ app.patch('/api/inventory/:id', (req, res) => {
       if (updates[field] !== undefined) {
         fieldsToSet.push(`${field} = @${field}`);
         if (field === 'quantity' || field === 'minLevel') {
-          values[field] = Number(updates[field]);
+          values[field] = Math.max(0, Number(updates[field]) || 0);
         } else if (field === 'photos') {
-          values[field] = Array.isArray(updates[field]) ? JSON.stringify(updates[field]) : String(updates[field]);
+          const arr = Array.isArray(updates[field]) ? updates[field] : safeJsonParse(updates[field], []);
+          values[field] = JSON.stringify(sanitizePhotoArray(arr, 5));
         } else if (field === 'isReturnable') {
           values[field] = updates[field] ? 1 : 0;
         } else {
-          values[field] = updates[field];
+          values[field] = clampStr(updates[field], 200);
         }
       }
     }
@@ -1136,23 +1411,29 @@ app.patch('/api/inventory/:id', (req, res) => {
     const updated = db.prepare('SELECT * FROM inventory WHERE id = ?').get(id);
     res.json(formatInventory(updated));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'PATCH /api/inventory/:id');
   }
 });
 
-// POST add photo(s) to an existing inventory item in DB
+// POST add photo(s) to an existing inventory item (stock managers & director only)
 app.post('/api/inventory/:id/photos', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!canManageStockRole(auth)) {
+      return res.status(403).json({ error: 'Only authorized stock managers or Directors can add inventory photos' });
+    }
+
     const { id } = req.params;
-    const { photos } = req.body;
+    const { photos } = req.body || {};
     const existing = db.prepare('SELECT * FROM inventory WHERE id = ?').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Item not found in inventory' });
     }
 
     const currentPhotos = safeJsonParse(existing.photos, []);
-    const incomingPhotos = Array.isArray(photos) ? photos : [photos].filter(Boolean);
-    const updatedPhotos = [...currentPhotos, ...incomingPhotos];
+    const incomingPhotos = sanitizePhotoArray(Array.isArray(photos) ? photos : [photos], 5);
+    const updatedPhotos = [...currentPhotos, ...incomingPhotos].slice(0, 8);
 
     const now = new Date().toISOString();
     db.prepare('UPDATE inventory SET photos = ?, updatedAt = ? WHERE id = ?')
@@ -1161,15 +1442,21 @@ app.post('/api/inventory/:id/photos', (req, res) => {
     const updated = db.prepare('SELECT * FROM inventory WHERE id = ?').get(id);
     res.json(formatInventory(updated));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/inventory/:id/photos');
   }
 });
 
-// PATCH adjust inventory quantity directly
+// PATCH adjust inventory quantity directly (stock managers & director only)
 app.patch('/api/inventory/:id/quantity', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!canManageStockRole(auth)) {
+      return res.status(403).json({ error: 'Only authorized stock managers or Directors can adjust stock quantities' });
+    }
+
     const { id } = req.params;
-    const { quantity, delta } = req.body;
+    const { quantity, delta } = req.body || {};
     const existing = db.prepare('SELECT * FROM inventory WHERE id = ?').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Item not found in inventory' });
@@ -1177,9 +1464,9 @@ app.patch('/api/inventory/:id/quantity', (req, res) => {
 
     let newQty;
     if (quantity !== undefined) {
-      newQty = Math.max(0, Number(quantity));
+      newQty = Math.max(0, Number(quantity) || 0);
     } else if (delta !== undefined) {
-      newQty = Math.max(0, Number(existing.quantity) + Number(delta));
+      newQty = Math.max(0, Number(existing.quantity) + (Number(delta) || 0));
     } else {
       return res.status(400).json({ error: 'Missing quantity or delta parameter' });
     }
@@ -1190,13 +1477,19 @@ app.patch('/api/inventory/:id/quantity', (req, res) => {
     const updated = db.prepare('SELECT * FROM inventory WHERE id = ?').get(id);
     res.json(formatInventory(updated));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'PATCH /api/inventory/:id/quantity');
   }
 });
 
-// DELETE inventory item
+// DELETE inventory item (Director or Storage/Stationery Manager only)
 app.delete('/api/inventory/:id', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth) && !['storage_manager', 'stationary_manager', 'facilities_manager'].includes(auth.role)) {
+      return res.status(403).json({ error: 'Only Storage/Stationery Manager or Director can delete inventory items' });
+    }
+
     const { id } = req.params;
     const info = db.prepare('DELETE FROM inventory WHERE id = ?').run(id);
     if (info.changes === 0) {
@@ -1204,7 +1497,7 @@ app.delete('/api/inventory/:id', (req, res) => {
     }
     res.json({ success: true, id });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'DELETE /api/inventory/:id');
   }
 });
 
@@ -1212,47 +1505,10 @@ app.delete('/api/inventory/:id', (req, res) => {
 // Users API Endpoints
 // -------------------------------------------------------------
 
-// GET all users (returns map keyed by roleKey and id, plus array list)
-app.get('/api/users', (req, res) => {
-  try {
-    const rows = db.prepare('SELECT * FROM users ORDER BY createdAt ASC').all();
-    const cleanRows = rows.map(formatUser);
-    const map = {};
-    for (const user of cleanRows) {
-      map[user.roleKey] = user;
-      map[user.id] = user;
-    }
-    // Provide legacy aliases
-    if (map.storage_manager) map.workerA = map.storage_manager;
-    if (map.director) map.admin = map.director;
-
-    res.json({
-      map,
-      list: cleanRows
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// GET user by id or roleKey
-app.get('/api/users/:id', (req, res) => {
-  try {
-    let { id } = req.params;
-    if (id === 'workerA') id = 'storage_manager';
-    if (id === 'admin') id = 'director';
-
-    const row = db.prepare('SELECT * FROM users WHERE id = ? OR roleKey = ?').get(id, id);
-    if (!row) return res.status(404).json({ error: 'User not found' });
-    res.json(formatUser(row));
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
 // Helper: Determine staff management scope for Director, Head of Engineering, and Head of Cleaning
+// SECURITY: Never grant access to unauthenticated requests!
 function getStaffManagementScope(auth) {
-  if (!auth || !auth.user) return 'all'; // Fallback if unauthenticated local session
+  if (!auth || !auth.user) return null;
   const r = auth.user.role || auth.roleKey || '';
   const id = auth.user.id || '';
   const email = (auth.user.email || '').toLowerCase();
@@ -1283,17 +1539,104 @@ function getStaffManagementScope(auth) {
   return null;
 }
 
-// POST create new user (Director, Head of Engineering, or Head of Cleaning)
+// GET users (Authenticated only; PII strictly scoped to role permissions)
+app.get('/api/users', (req, res) => {
+  try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
+    const scope = getStaffManagementScope(auth);
+    const rows = db.prepare('SELECT * FROM users ORDER BY createdAt ASC').all();
+
+    let visibleUsers;
+    if (scope === 'all') {
+      visibleUsers = rows.map(formatUser);
+    } else if (scope === 'engineering') {
+      visibleUsers = rows
+        .filter(u => u.id === auth.userId || ['engineer', 'head_engineer', 'facilities_manager'].includes(u.role || u.roleKey))
+        .map(formatUser);
+    } else if (scope === 'cleaning') {
+      visibleUsers = rows
+        .filter(u => u.id === auth.userId || ['cleaning', 'cleaning_head'].includes(u.role || u.roleKey))
+        .map(formatUser);
+    } else if (isOperationalStaff(auth)) {
+      // Operational staff get full own profile + minimal name/role for department worker assignment (no other users' email/phone)
+      visibleUsers = rows
+        .filter(u => u.id === auth.userId || !['teacher', 'parent', 'guest'].includes(u.role || u.roleKey))
+        .map(u => {
+          if (u.id === auth.userId) return formatUser(u);
+          return {
+            id: u.id,
+            roleKey: u.roleKey,
+            name: u.name,
+            role: u.role,
+            department: u.department
+          };
+        });
+    } else {
+      // Teachers only receive their own profile
+      visibleUsers = rows.filter(u => u.id === auth.userId).map(formatUser);
+    }
+
+    const map = {};
+    for (const user of visibleUsers) {
+      map[user.roleKey] = user;
+      map[user.id] = user;
+    }
+    if (map.storage_manager) map.workerA = map.storage_manager;
+    if (map.director) map.admin = map.director;
+
+    res.json({
+      map,
+      list: visibleUsers
+    });
+  } catch (error) {
+    handleServerError(res, error, 'GET /api/users');
+  }
+});
+
+// GET user by id or roleKey (Authenticated; self, Director, or authorized department head only)
+app.get('/api/users/:id', (req, res) => {
+  try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
+    let { id } = req.params;
+    if (id === 'workerA') id = 'storage_manager';
+    if (id === 'admin') id = 'director';
+
+    const row = db.prepare('SELECT * FROM users WHERE id = ? OR roleKey = ?').get(id, id);
+    if (!row) return res.status(404).json({ error: 'User not found' });
+
+    const scope = getStaffManagementScope(auth);
+    const isSelf = row.id === auth.userId;
+    const isDeptMatch =
+      (scope === 'engineering' && ['engineer', 'head_engineer'].includes(row.role)) ||
+      (scope === 'cleaning' && ['cleaning', 'cleaning_head'].includes(row.role));
+
+    if (!isSelf && scope !== 'all' && !isDeptMatch) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    res.json(formatUser(row));
+  } catch (error) {
+    handleServerError(res, error, 'GET /api/users/:id');
+  }
+});
+
+// POST create new user (Authenticated Director, Head of Engineering, or Head of Cleaning)
 app.post('/api/users', (req, res) => {
   try {
-    const auth = authenticateSession(req);
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     const scope = getStaffManagementScope(auth);
     if (!scope) {
       return res.status(403).json({ error: 'Only the Director, Head of Engineering, or Head of Cleaning can add staff members' });
     }
 
-    let { name, email, role = 'teacher', department = '', phone = '', password = 'school123' } = req.body;
-    const cleanName = (name || '').trim();
+    let { name, email, role = 'teacher', department = '', phone = '', password = '' } = req.body || {};
+    const cleanName = clampStr(name, 100);
     if (!cleanName) {
       return res.status(400).json({ error: 'Name is required' });
     }
@@ -1301,33 +1644,36 @@ app.post('/api/users', (req, res) => {
     // Enforce department role restrictions for Head of Engineering and Head of Cleaning
     if (scope === 'engineering') {
       role = 'engineer';
-      department = (department || '').trim() || 'Engineering, Electrical & HVAC Utilities';
-      password = (password || '').trim() || 'engineer123';
+      department = clampStr(department, 100) || 'Engineering, Electrical & HVAC Utilities';
     } else if (scope === 'cleaning') {
       role = 'cleaning';
-      department = (department || '').trim() || 'Campus Hygiene & Sanitization';
-      password = (password || '').trim() || 'clean123';
+      department = clampStr(department, 100) || 'Campus Hygiene & Sanitization';
+    } else {
+      role = clampStr(role, 40) || 'teacher';
     }
 
     // If login/email was left blank by department head, auto-generate a simple login from name or phone
-    let cleanEmail = (email || '').trim().toLowerCase();
+    let cleanEmail = clampStr(email, 120).toLowerCase();
     if (!cleanEmail) {
       const cleanPhoneDigits = (phone || '').replace(/\D/g, '');
       if (cleanPhoneDigits.length >= 4) {
         cleanEmail = `${role}_${cleanPhoneDigits.slice(-4)}`;
       } else {
-        cleanEmail = `${role}_${Math.floor(100 + Math.random() * 900)}`;
+        cleanEmail = `${role}_${crypto.randomInt(100, 999)}`;
       }
     }
 
-    const rawPassword = (password || '').trim() || 'school123';
+    const rawPassword = typeof password === 'string' ? password.trim() : '';
+    if (!rawPassword || rawPassword.length < 6) {
+      return res.status(400).json({ error: 'A password of at least 6 characters is required' });
+    }
 
     const existing = db.prepare('SELECT id FROM users WHERE LOWER(email) = ? OR LOWER(name) = ?').get(cleanEmail, cleanName.toLowerCase());
     if (existing) {
       return res.status(400).json({ error: 'User with this login/email or name already exists' });
     }
 
-    const id = `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const id = `usr-${Date.now()}-${crypto.randomInt(100, 999)}`;
     const roleKey = id;
     const now = new Date().toISOString();
     const { salt, hash } = hashPassword(rawPassword);
@@ -1335,25 +1681,26 @@ app.post('/api/users', (req, res) => {
     db.prepare(`
       INSERT INTO users (roleKey, id, name, role, department, email, phone, avatar, passwordHash, salt, createdAt, updatedAt)
       VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?)
-    `).run(roleKey, id, cleanName, role, (department || '').trim(), cleanEmail, (phone || '').trim(), hash, salt, now, now);
+    `).run(roleKey, id, cleanName, role, clampStr(department, 100), cleanEmail, clampStr(phone, 40), hash, salt, now, now);
 
     const created = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
     res.status(201).json(formatUser(created));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/users');
   }
 });
 
-// PATCH change user role (Director only)
+// PATCH change user role (Authenticated Director ONLY)
 app.patch('/api/users/:id/role', (req, res) => {
   try {
-    const auth = authenticateSession(req);
-    if (auth && auth.user.role !== 'director' && auth.user.role !== 'admin' && auth.roleKey !== 'director') {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth)) {
       return res.status(403).json({ error: 'Only the Director can change user roles' });
     }
 
     const { id } = req.params;
-    const { role: newRole } = req.body;
+    const newRole = clampStr(req.body?.role, 40);
     if (!newRole) {
       return res.status(400).json({ error: 'Role is required' });
     }
@@ -1366,13 +1713,12 @@ app.patch('/api/users/:id/role', (req, res) => {
     const now = new Date().toISOString();
     db.prepare('UPDATE users SET role = ?, updatedAt = ? WHERE id = ? OR roleKey = ?').run(newRole, now, user.id, user.roleKey);
 
-    // Create system notification for that user
     try {
       db.prepare(`
         INSERT INTO notifications (id, recipientName, ticketId, title, message, status, read, createdAt)
         VALUES (?, ?, '', ?, ?, 'info', 0, ?)
       `).run(
-        `notif-${Date.now()}`,
+        `notif-${Date.now()}-${crypto.randomInt(100, 999)}`,
         user.name,
         'Role Updated',
         `Your system role was changed to "${newRole}" by the Director.`,
@@ -1383,23 +1729,25 @@ app.patch('/api/users/:id/role', (req, res) => {
     const updated = db.prepare('SELECT * FROM users WHERE id = ? OR roleKey = ?').get(user.id, user.roleKey);
     res.json(formatUser(updated));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'PATCH /api/users/:id/role');
   }
 });
 
-// POST reset user password (Director, Head of Engineering, or Head of Cleaning)
+// POST reset user password (Authenticated Director, Head of Engineering, or Head of Cleaning)
 app.post('/api/users/:id/reset-password', (req, res) => {
   try {
-    const auth = authenticateSession(req);
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     const scope = getStaffManagementScope(auth);
     if (!scope) {
       return res.status(403).json({ error: 'Unauthorized to reset passwords' });
     }
 
     const { id } = req.params;
-    const { newPassword } = req.body;
-    if (!newPassword || newPassword.length < 4) {
-      return res.status(400).json({ error: 'New password must be at least 4 characters long' });
+    const { newPassword } = req.body || {};
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.trim().length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters long' });
     }
 
     const user = db.prepare('SELECT * FROM users WHERE id = ? OR roleKey = ?').get(id, id);
@@ -1414,21 +1762,25 @@ app.post('/api/users/:id/reset-password', (req, res) => {
       return res.status(403).json({ error: 'Head of Cleaning can only reset passwords for Cleaning workers' });
     }
 
-    const { salt, hash } = hashPassword(newPassword);
+    const { salt, hash } = hashPassword(newPassword.trim());
     const now = new Date().toISOString();
     db.prepare('UPDATE users SET passwordHash = ?, salt = ?, updatedAt = ? WHERE id = ? OR roleKey = ?')
       .run(hash, salt, now, user.id, user.roleKey);
+    // Revoke existing sessions for the reset user so they must log in with the new password
+    db.prepare('DELETE FROM sessions WHERE roleKey = ? OR roleKey = ?').run(user.id, user.roleKey);
 
     res.json({ success: true, message: `Password for ${user.name} has been reset.` });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/users/:id/reset-password');
   }
 });
 
-// DELETE user (Director, Head of Engineering, or Head of Cleaning)
+// DELETE user (Authenticated Director, Head of Engineering, or Head of Cleaning)
 app.delete('/api/users/:id', (req, res) => {
   try {
-    const auth = authenticateSession(req);
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     const scope = getStaffManagementScope(auth);
     if (!scope) {
       return res.status(403).json({ error: 'Unauthorized to delete users' });
@@ -1447,7 +1799,6 @@ app.delete('/api/users/:id', (req, res) => {
       return res.status(403).json({ error: 'Head of Cleaning can only remove Cleaning workers' });
     }
 
-    // Safety: Cannot delete director roleKey if it's the main director
     if (user.roleKey === 'director' && user.role === 'director') {
       return res.status(400).json({ error: 'Cannot delete the main Director account' });
     }
@@ -1457,13 +1808,16 @@ app.delete('/api/users/:id', (req, res) => {
 
     res.json({ success: true, id: user.id });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'DELETE /api/users/:id');
   }
 });
 
-// PATCH update user profile
+// PATCH update user profile (Authenticated; self or Director ONLY; role CANNOT be changed here!)
 app.patch('/api/users/:id', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     let { id } = req.params;
     if (id === 'workerA') id = 'storage_manager';
     if (id === 'admin') id = 'director';
@@ -1473,16 +1827,28 @@ app.patch('/api/users/:id', (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const updates = req.body;
+    if (existing.id !== auth.userId && !isDirector(auth)) {
+      return res.status(403).json({ error: 'You can only update your own profile' });
+    }
+
+    const updates = req.body || {};
     const now = new Date().toISOString();
-    const allowed = ['name', 'department', 'email', 'phone', 'avatar', 'role'];
+    // SECURITY: 'role' is strictly excluded here to prevent self-privilege escalation
+    const allowed = ['name', 'department', 'email', 'phone', 'avatar'];
     const fieldsToSet = [];
     const values = {};
 
     for (const field of allowed) {
       if (updates[field] !== undefined) {
         fieldsToSet.push(`${field} = @${field}`);
-        values[field] = updates[field];
+        if (field === 'avatar') {
+          const av = typeof updates[field] === 'string' && (updates[field] === '' || /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(updates[field]))
+            ? updates[field].slice(0, 1_500_000)
+            : '';
+          values[field] = av;
+        } else {
+          values[field] = clampStr(updates[field], 140);
+        }
       }
     }
 
@@ -1500,40 +1866,75 @@ app.patch('/api/users/:id', (req, res) => {
     const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(existing.id);
     res.json(formatUser(updated));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'PATCH /api/users/:id');
   }
 });
 
 // -------------------------------------------------------------
-// Notifications API Endpoints
+// Notifications API Endpoints (Authenticated & Scoped)
 // -------------------------------------------------------------
 
-// GET notifications
+// GET notifications (Authenticated only; strictly scoped to caller)
 app.get('/api/notifications', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
     const rows = db.prepare('SELECT * FROM notifications ORDER BY createdAt DESC LIMIT 100').all();
-    res.json(rows.map(n => ({ ...n, read: Boolean(n.read) })));
+    const formatted = rows.map(n => ({ ...n, read: Boolean(n.read) }));
+
+    if (isDirector(auth)) {
+      return res.json(formatted);
+    }
+
+    const myName = (auth.user?.name || '').trim().toLowerCase();
+    const role = auth.role;
+    const filtered = formatted.filter(n => {
+      if (n.ticketId) {
+        const ticketRow = db.prepare('SELECT * FROM tickets WHERE id = ?').get(n.ticketId);
+        if (ticketRow) {
+          return canUserAccessTicket(formatTicket(ticketRow), auth);
+        }
+      }
+      const recip = (n.recipientName || '').trim().toLowerCase();
+      if (myName && recip && (recip === myName || (myName.length > 3 && recip.includes(myName)))) return true;
+      if ((role === 'it_support' || role === 'it_head') && (recip.includes('it') || recip.includes('helpdesk'))) return true;
+      if ((role === 'cleaning' || role === 'cleaning_head') && recip.includes('clean')) return true;
+      if ((role === 'engineer' || role === 'head_engineer') && (recip.includes('engineer') || recip.includes('maintenance'))) return true;
+      if (role === 'stationary_manager' && (recip.includes('station') || recip.includes('канцеляр'))) return true;
+      if ((role === 'storage_manager' || role === 'workerA' || role === 'workerB') && (recip.includes('storage') || recip.includes('warehouse'))) return true;
+      if (role === 'facilities_manager' && recip.includes('facilities')) return true;
+      return false;
+    });
+
+    res.json(filtered);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'GET /api/notifications');
   }
 });
 
-// POST add notification
+// POST add notification (Authenticated operational staff / Director only)
 app.post('/api/notifications', (req, res) => {
   try {
-    const body = req.body;
-    const id = body.id || `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isOperationalStaff(auth) && !isDirector(auth)) {
+      return res.status(403).json({ error: 'Only staff can create notifications' });
+    }
+
+    const body = req.body || {};
+    const id = `notif-${Date.now()}-${crypto.randomInt(100, 999)}`;
     const now = new Date().toISOString();
 
     const notif = {
       id,
-      recipientName: body.recipientName || 'All',
-      ticketId: body.ticketId || '',
-      title: body.title || '',
-      message: body.message || '',
-      status: body.status || 'info',
+      recipientName: clampStr(body.recipientName, 120) || 'All',
+      ticketId: clampStr(body.ticketId, 60),
+      title: clampStr(body.title, 200),
+      message: clampStr(body.message, 1000),
+      status: clampStr(body.status, 40) || 'info',
       read: body.read ? 1 : 0,
-      createdAt: body.createdAt || now
+      createdAt: now
     };
 
     db.prepare(`
@@ -1543,47 +1944,66 @@ app.post('/api/notifications', (req, res) => {
 
     res.status(201).json({ ...notif, read: Boolean(notif.read) });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/notifications');
   }
 });
 
-// PATCH mark notification as read
+// PATCH mark notification as read (Authenticated only)
 app.patch('/api/notifications/:id/read', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
     db.prepare('UPDATE notifications SET read = 1 WHERE id = ?').run(req.params.id);
     res.json({ success: true, id: req.params.id });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'PATCH /api/notifications/:id/read');
   }
 });
 
-// POST mark all notifications as read
+// POST mark all notifications as read (Authenticated only; Director marks all, others mark their own)
 app.post('/api/notifications/read-all', (req, res) => {
   try {
-    db.prepare('UPDATE notifications SET read = 1').run();
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (isDirector(auth)) {
+      db.prepare('UPDATE notifications SET read = 1').run();
+    } else if (auth.user?.name) {
+      db.prepare('UPDATE notifications SET read = 1 WHERE LOWER(recipientName) = LOWER(?)').run(auth.user.name);
+    }
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/notifications/read-all');
   }
 });
 
-// DELETE clear all notifications
+// DELETE clear all notifications (Director ONLY)
 app.delete('/api/notifications', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth)) {
+      return res.status(403).json({ error: 'Only the Director can clear all notifications' });
+    }
     db.prepare('DELETE FROM notifications').run();
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'DELETE /api/notifications');
   }
 });
 
 // -------------------------------------------------------------
-// Telegram Push Notifications Configuration Endpoints
+// Telegram Push Notifications Configuration Endpoints (Director ONLY)
 // -------------------------------------------------------------
 
-// GET Telegram integration status
+// GET Telegram integration status (Director ONLY)
 app.get('/api/notifications/telegram', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth)) {
+      return res.status(403).json({ error: 'Only the Director can view Telegram integration settings' });
+    }
+
     const token = getSetting('telegram_bot_token') || process.env.TELEGRAM_BOT_TOKEN || '';
     const chatId = getSetting('telegram_chat_id') || process.env.TELEGRAM_CHAT_ID || '';
     res.json({
@@ -1592,28 +2012,40 @@ app.get('/api/notifications/telegram', (req, res) => {
       botTokenMasked: token ? `${token.substring(0, 6)}...${token.slice(-4)}` : ''
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'GET /api/notifications/telegram');
   }
 });
 
-// POST update Telegram configuration
+// POST update Telegram configuration (Director ONLY)
 app.post('/api/notifications/telegram', (req, res) => {
   try {
-    const { botToken, chatId } = req.body;
-    if (botToken !== undefined) setSetting('telegram_bot_token', botToken.trim());
-    if (chatId !== undefined) setSetting('telegram_chat_id', chatId.trim());
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth)) {
+      return res.status(403).json({ error: 'Only the Director can modify Telegram integration settings' });
+    }
+
+    const { botToken, chatId } = req.body || {};
+    if (botToken !== undefined) setSetting('telegram_bot_token', clampStr(botToken, 200));
+    if (chatId !== undefined) setSetting('telegram_chat_id', clampStr(chatId, 80));
     res.json({
       success: true,
       configured: Boolean((botToken || getSetting('telegram_bot_token')) && (chatId || getSetting('telegram_chat_id')))
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/notifications/telegram');
   }
 });
 
-// POST dispatch test Telegram alert
+// POST dispatch test Telegram alert (Director ONLY)
 app.post('/api/notifications/telegram/test', async (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth)) {
+      return res.status(403).json({ error: 'Only the Director can send test Telegram alerts' });
+    }
+
     const sent = await sendTelegramAlert(
       `🔔 <b>EduOps Test Alert</b>\n` +
       `Your device is successfully connected to the EduOps Facilities Platform!\n` +
@@ -1627,87 +2059,107 @@ app.post('/api/notifications/telegram/test', async (req, res) => {
       });
     }
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/notifications/telegram/test');
   }
 });
 
 // -------------------------------------------------------------
-// Roles & Permissions Matrix Configuration API (Director Controls)
+// Roles & Permissions Matrix Configuration API (Director Write Controls)
 // -------------------------------------------------------------
 app.get('/api/roles', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
     const raw = getSetting('roles_config');
     const roles = raw ? safeJsonParse(raw, null) : null;
     res.json({ roles });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'GET /api/roles');
   }
 });
 
 app.post('/api/roles', (req, res) => {
   try {
-    const { roles } = req.body;
-    if (!roles || typeof roles !== 'object') {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth)) {
+      return res.status(403).json({ error: 'Only the Director can modify roles configuration' });
+    }
+    const { roles } = req.body || {};
+    if (!roles || typeof roles !== 'object' || Array.isArray(roles)) {
       return res.status(400).json({ error: 'Valid roles configuration object is required' });
     }
     setSetting('roles_config', JSON.stringify(roles));
     res.json({ success: true, roles });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/roles');
   }
 });
 
 // -------------------------------------------------------------
-// Storage Categories Configuration API (Director Controls)
+// Storage Categories Configuration API (Director Write Controls)
 // -------------------------------------------------------------
 app.get('/api/categories', (req, res) => {
   try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
     const raw = getSetting('storage_categories');
     const categories = raw ? safeJsonParse(raw, null) : null;
     res.json({ categories });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'GET /api/categories');
   }
 });
 
 app.post('/api/categories', (req, res) => {
   try {
-    const { categories } = req.body;
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth) && !['storage_manager', 'stationary_manager'].includes(auth.role)) {
+      return res.status(403).json({ error: 'Only the Director or Storage/Stationery Manager can update categories' });
+    }
+    const { categories } = req.body || {};
     if (!Array.isArray(categories)) {
       return res.status(400).json({ error: 'Categories must be an array' });
     }
     setSetting('storage_categories', JSON.stringify(categories));
     res.json({ success: true, categories });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/categories');
   }
 });
 
 
 // -------------------------------------------------------------
-// Translation API Endpoint (Assists Engineers & Teachers)
+// Translation API Endpoint (Authenticated & Rate-Limited)
 // -------------------------------------------------------------
 const serverTranslationCache = new Map();
 
-app.post('/api/translate', async (req, res) => {
+app.post('/api/translate', translateLimiter, async (req, res) => {
   try {
-    const { text, from = 'auto', to = 'ru' } = req.body;
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+
+    const { text, from = 'auto', to = 'ru' } = req.body || {};
     if (!text || typeof text !== 'string' || !text.trim()) {
       return res.json({ translatedText: text || '', from, to });
     }
 
-    const trimmed = text.trim();
-    const cacheKey = `${from}:${to}:${trimmed}`;
+    const allowedLangs = new Set(['auto', 'en', 'ru', 'kk']);
+    const safeFrom = allowedLangs.has(from) ? from : 'auto';
+    const safeTo = allowedLangs.has(to) && to !== 'auto' ? to : 'ru';
+    const trimmed = text.trim().slice(0, 1500);
+    const cacheKey = `${safeFrom}:${safeTo}:${trimmed}`;
     if (serverTranslationCache.has(cacheKey)) {
       return res.json({
         translatedText: serverTranslationCache.get(cacheKey),
-        from,
-        to,
+        from: safeFrom,
+        to: safeTo,
         cached: true
       });
     }
 
-    let source = from;
+    let source = safeFrom;
     if (source === 'auto') {
       if (/[әғқңөұүһіӘҒҚҢӨҰҮҺІ]/.test(trimmed)) {
         source = 'kk';
@@ -1718,11 +2170,11 @@ app.post('/api/translate', async (req, res) => {
       }
     }
 
-    if (source === to) {
-      return res.json({ translatedText: trimmed, from: source, to, isSame: true });
+    if (source === safeTo) {
+      return res.json({ translatedText: trimmed, from: source, to: safeTo, isSame: true });
     }
 
-    const langpair = `${source}|${to}`;
+    const langpair = `${source}|${safeTo}`;
     const myMemoryUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(trimmed)}&langpair=${langpair}`;
 
     const response = await fetch(myMemoryUrl, {
@@ -1731,7 +2183,7 @@ app.post('/api/translate', async (req, res) => {
     });
 
     if (!response.ok) {
-      return res.json({ translatedText: trimmed, from, to, fallback: true });
+      return res.json({ translatedText: trimmed, from: safeFrom, to: safeTo, fallback: true });
     }
 
     const data = await response.json();
@@ -1746,19 +2198,17 @@ app.post('/api/translate', async (req, res) => {
         .replace(/&gt;/g, '>');
 
       serverTranslationCache.set(cacheKey, translated);
-      // Keep cache bounded
       if (serverTranslationCache.size > 2000) {
         const firstKey = serverTranslationCache.keys().next().value;
         serverTranslationCache.delete(firstKey);
       }
 
-      return res.json({ translatedText: translated, from, to, cached: false });
+      return res.json({ translatedText: translated, from: safeFrom, to: safeTo, cached: false });
     }
 
-    res.json({ translatedText: trimmed, from, to, fallback: true });
+    res.json({ translatedText: trimmed, from: safeFrom, to: safeTo, fallback: true });
   } catch (error) {
-    // Return original text gracefully on timeout or network error
-    res.json({ translatedText: req.body?.text || '', from: req.body?.from || 'auto', to: req.body?.to || 'ru', fallback: true, error: error.message });
+    res.json({ translatedText: clampStr(req.body?.text, 1500), from: req.body?.from || 'auto', to: req.body?.to || 'ru', fallback: true });
   }
 });
 
@@ -1767,23 +2217,29 @@ app.post('/api/translate', async (req, res) => {
 // -------------------------------------------------------------
 app.post('/api/reset', (req, res) => {
   try {
-    const auth = authenticateSession(req);
-    if (!auth || auth.role !== 'director') {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!isDirector(auth)) {
       return res.status(403).json({ error: 'Access denied: Only Directors can perform administrative reset' });
     }
-    const { confirm } = req.body;
+    const { confirm } = req.body || {};
     if (confirm !== 'PERMANENT_RESET') {
       return res.status(400).json({ error: 'Missing explicit confirmation: confirm: "PERMANENT_RESET"' });
     }
     resetDatabase();
     res.json({ success: true, message: 'Administrative reset completed; all school staff and tickets preserved safely' });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    handleServerError(res, error, 'POST /api/reset');
   }
 });
 
-// Tunnel Status Endpoint (checks if active public tunnel is running)
+// Tunnel Status Endpoint (Director ONLY)
 app.get('/api/tunnel-status', (req, res) => {
+  const auth = requireAuth(req, res);
+  if (!auth) return;
+  if (!isDirector(auth)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
   try {
     const tunnelFile = path.resolve(__dirname, 'data/tunnel_url.txt');
     if (fs.existsSync(tunnelFile)) {
@@ -1885,16 +2341,34 @@ const libraryHealthInterval = setInterval(async () => {
   }
 }, 20000);
 
-// Endpoint to check library system status from platform
+// Endpoint to check library system status from platform (Director ONLY)
 app.get('/api/library/status', async (req, res) => {
+  const auth = requireAuth(req, res);
+  if (!auth) return;
+  if (!isDirector(auth)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
   const isHealthy = await checkLibraryHealth();
   res.json({
     online: isHealthy,
     port: Number(LIBRARY_PORT),
-    url: `http://localhost:${LIBRARY_PORT}/`,
     supervisor: 'active',
     timestamp: new Date().toISOString()
   });
+});
+
+// Global Express error handler (prevents leaking stack traces on malformed JSON or oversized payloads)
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request payload too large' });
+  }
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON payload' });
+  }
+  if (err) {
+    return handleServerError(res, err, 'Express');
+  }
+  next();
 });
 
 const server = app.listen(PORT, '0.0.0.0', () => {
@@ -1908,6 +2382,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 const handleShutdown = (signal) => {
   console.log(`\nReceived ${signal}. Gracefully stopping EduOps server...`);
   isShuttingDown = true;
+  clearInterval(securityCleanupInterval);
   clearInterval(libraryHealthInterval);
   clearTimeout(libraryRestartTimeout);
   if (libraryProcess) {

@@ -42,6 +42,11 @@ export function verifyPassword(password, salt, storedHash) {
   }
 }
 
+export function hashSessionToken(token) {
+  if (!token || typeof token !== 'string') return '';
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
 // 1. Initial schema definition
 db.exec(`
   -- Tickets Table
@@ -981,96 +986,32 @@ export function syncFullStaffRoster() {
           `).run(now, existing.id);
         }
         if (existing.id === 'usr-eng1') {
-          const isEngValid = verifyPassword('engineer123', existing.salt, existing.passwordHash);
-          if (!isEngValid) {
-            const res = hashPassword('engineer123');
-            db.prepare(`
-              UPDATE users 
-              SET name = 'Василий (Head of Engineering)', role = 'engineer', department = 'Engineering, Electrical & HVAC Utilities', email = 'engineer@school.edu', passwordHash = ?, salt = ?, updatedAt = ?
-              WHERE id = 'usr-eng1'
-            `).run(res.hash, res.salt, now);
-          } else {
-            db.prepare(`
-              UPDATE users 
-              SET name = 'Василий (Head of Engineering)', role = 'engineer', department = 'Engineering, Electrical & HVAC Utilities', email = 'engineer@school.edu', updatedAt = ?
-              WHERE id = 'usr-eng1'
-            `).run(now);
-          }
+          db.prepare(`
+            UPDATE users 
+            SET name = 'Василий (Head of Engineering)', role = 'engineer', department = 'Engineering, Electrical & HVAC Utilities', email = 'engineer@school.edu', updatedAt = ?
+            WHERE id = 'usr-eng1'
+          `).run(now);
         }
         if (existing.id === 'usr-cl-head' || existing.email === 'cleaning.head@school.edu') {
-          const isClHeadValid = verifyPassword('clean123', existing.salt, existing.passwordHash);
-          if (!isClHeadValid) {
-            const res = hashPassword('clean123');
-            db.prepare(`
-              UPDATE users 
-              SET name = 'Акилова Айнур (Head of Cleaning)', role = 'cleaning_head', roleKey = 'cleaning_head', department = 'Campus Hygiene & Sanitization', email = 'cleaning.head@school.edu', passwordHash = ?, salt = ?, updatedAt = ?
-              WHERE id = ?
-            `).run(res.hash, res.salt, now, existing.id);
-          } else {
-            db.prepare(`
-              UPDATE users 
-              SET name = 'Акилова Айнур (Head of Cleaning)', role = 'cleaning_head', roleKey = 'cleaning_head', department = 'Campus Hygiene & Sanitization', email = 'cleaning.head@school.edu', updatedAt = ?
-              WHERE id = ?
-            `).run(now, existing.id);
-          }
+          db.prepare(`
+            UPDATE users 
+            SET name = 'Акилова Айнур (Head of Cleaning)', role = 'cleaning_head', roleKey = 'cleaning_head', department = 'Campus Hygiene & Sanitization', email = 'cleaning.head@school.edu', updatedAt = ?
+            WHERE id = ?
+          `).run(now, existing.id);
         }
         if (existing.id === 'usr-cl1') {
-          const isCl1Valid = verifyPassword('clean123', existing.salt, existing.passwordHash);
-          if (!isCl1Valid) {
-            const res = hashPassword('clean123');
-            db.prepare(`
-              UPDATE users 
-              SET name = 'Cleaner 1', email = 'cleaning1', role = 'cleaning', department = 'Campus Hygiene & Sanitization', passwordHash = ?, salt = ?, updatedAt = ?
-              WHERE id = 'usr-cl1'
-            `).run(res.hash, res.salt, now);
-          } else {
-            db.prepare(`
-              UPDATE users 
-              SET name = 'Cleaner 1', email = 'cleaning1', role = 'cleaning', department = 'Campus Hygiene & Sanitization', updatedAt = ?
-              WHERE id = 'usr-cl1'
-            `).run(now);
-          }
-        }
-        if (existing.id === 'usr-cl2') {
-          const isCl2Valid = verifyPassword('clean123', existing.salt, existing.passwordHash);
-          if (!isCl2Valid) {
-            const res = hashPassword('clean123');
-            db.prepare(`
-              UPDATE users 
-              SET name = 'Cleaner 2', email = 'cleaning2', role = 'cleaning', department = 'Campus Hygiene & Sanitization', passwordHash = ?, salt = ?, updatedAt = ?
-              WHERE id = 'usr-cl2'
-            `).run(res.hash, res.salt, now);
-          }
+          db.prepare(`
+            UPDATE users 
+            SET name = 'Cleaner 1', email = 'cleaning1', role = 'cleaning', department = 'Campus Hygiene & Sanitization', updatedAt = ?
+            WHERE id = 'usr-cl1'
+          `).run(now);
         }
         if (existing.id === 'usr-1792032287377-880') {
-          const isWaValid = verifyPassword('school123', existing.salt, existing.passwordHash) ||
-                            verifyPassword('storage123', existing.salt, existing.passwordHash);
-          if (!isWaValid) {
-            const res = hashPassword('school123');
-            db.prepare(`
-              UPDATE users 
-              SET name = 'Worker A', role = 'storage_manager', department = 'Warehouse & Supplies Management', email = 'workera', passwordHash = ?, salt = ?, updatedAt = ?
-              WHERE id = 'usr-1792032287377-880'
-            `).run(res.hash, res.salt, now);
-          } else {
-            db.prepare(`
-              UPDATE users 
-              SET name = 'Worker A', role = 'storage_manager', department = 'Warehouse & Supplies Management', email = 'workera', updatedAt = ?
-              WHERE id = 'usr-1792032287377-880'
-            `).run(now);
-          }
-        }
-        if (existing.id === 'usr-w2') {
-          const isWbValid = verifyPassword('school123', existing.salt, existing.passwordHash) ||
-                            verifyPassword('storage123', existing.salt, existing.passwordHash);
-          if (!isWbValid) {
-            const res = hashPassword('school123');
-            db.prepare(`
-              UPDATE users 
-              SET name = 'Worker B', role = 'storage_manager', department = 'Warehouse & Supplies Management', email = 'workerb', passwordHash = ?, salt = ?, updatedAt = ?
-              WHERE id = 'usr-w2'
-            `).run(res.hash, res.salt, now);
-          }
+          db.prepare(`
+            UPDATE users 
+            SET name = 'Worker A', role = 'storage_manager', department = 'Warehouse & Supplies Management', email = 'workera', updatedAt = ?
+            WHERE id = 'usr-1792032287377-880'
+          `).run(now);
         }
 
         // If user is missing department and staff has one, update department

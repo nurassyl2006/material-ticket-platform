@@ -107,7 +107,7 @@ export const UserManagement = () => {
     : staffScope === 'cleaning'
     ? 'Campus Hygiene & Sanitization'
     : '';
-  const defaultWorkerPwd = staffScope === 'engineering' ? 'engineer123' : staffScope === 'cleaning' ? 'clean123' : 'school123';
+  const defaultWorkerPwd = '';
 
   // Admin Active Sub-Tab: 'users' | 'roles' | 'categories'
   const [adminTab, setAdminTab] = useState('users');
