@@ -28,3 +28,9 @@ dist-ssr
 server/data/*.db*
 library-system/server/data/*.db*
 
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+

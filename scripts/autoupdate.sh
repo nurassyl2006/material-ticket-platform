@@ -10,6 +10,13 @@ set -e
 # Target repository directory (defaults to ~/material-ticket-platform)
 REPO_DIR="${1:-$HOME/material-ticket-platform}"
 LOG_FILE="$HOME/autoupdate.log"
+LOCK_FILE="/tmp/eduops-autoupdate.lock"
+
+# Prevent overlapping cron executions during slow builds
+exec 9>"$LOCK_FILE"
+if command -v flock >/dev/null 2>&1 && ! flock -n 9; then
+  exit 0
+fi
 
 # Keep log file size manageable (keep last 500 lines if over 1MB)
 if [ -f "$LOG_FILE" ] && [ $(wc -c < "$LOG_FILE") -gt 1048576 ]; then
@@ -101,8 +108,17 @@ if [ -n "$REMOTE_HASH" ] && [ "$LOCAL_HASH" != "$REMOTE_HASH" ]; then
   else
     pkill -f 'node.*server/index.js' || true
     sleep 1
-    nohup node server/index.js >> "$HOME/server.log" 2>&1 &
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Standalone server restarted with nohup (PID $!)." >> "$LOG_FILE"
+    setsid env NODE_ENV=production ALLOWED_ORIGINS='https://support.ardingly.edu.kz' node server/index.js </dev/null >> "$HOME/server.log" 2>&1 &
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Standalone server restarted with setsid (PID $!)." >> "$LOG_FILE"
+  fi
+
+  # Verify local health endpoint
+  sleep 2
+  if curl -sf http://127.0.0.1:5001/api/health >> "$LOG_FILE" 2>&1; then
+    echo "" >> "$LOG_FILE"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] 🩺 Health check passed on 127.0.0.1:5001." >> "$LOG_FILE"
+  else
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] ⚠️ Health check failed on 127.0.0.1:5001!" >> "$LOG_FILE"
   fi
 
   # Restart or ensure Athenaeum Library service

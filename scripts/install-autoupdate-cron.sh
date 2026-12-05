@@ -16,20 +16,20 @@ fi
 
 chmod +x "$AUTOUPDATE_SCRIPT"
 
-# Define the cron schedule line (runs every 5 minutes)
-CRON_CMD="*/5 * * * * /bin/bash $AUTOUPDATE_SCRIPT >/dev/null 2>&1"
+# Define the cron schedule line (runs every 2 minutes)
+CRON_CMD="*/2 * * * * /bin/bash $AUTOUPDATE_SCRIPT >/dev/null 2>&1"
 
-# Check if cron job already exists in crontab
+# Check if cron job already exists in crontab (update schedule if changed)
 CURRENT_CRON=$(crontab -l 2>/dev/null || true)
 
-if echo "$CURRENT_CRON" | grep -Fq "$AUTOUPDATE_SCRIPT"; then
+if echo "$CURRENT_CRON" | grep -Fqx "$CRON_CMD"; then
   echo "ℹ️  EduOps autoupdate cron job is already installed:"
-  echo "$CURRENT_CRON" | grep -F "$AUTOUPDATE_SCRIPT"
+  echo "$CRON_CMD"
 else
-  # Append new cron job
-  (echo "$CURRENT_CRON"; echo "$CRON_CMD") | crontab -
+  FILTERED_CRON=$(echo "$CURRENT_CRON" | grep -Fv "$AUTOUPDATE_SCRIPT" || true)
+  ( [ -n "$FILTERED_CRON" ] && echo "$FILTERED_CRON"; echo "$CRON_CMD" ) | crontab -
   echo "✅ Successfully installed EduOps autoupdate cron job!"
-  echo "📅 Schedule: Every 5 minutes (*/5 * * * *)"
+  echo "📅 Schedule: Every 2 minutes (*/2 * * * *)"
   echo "📜 Target:   $AUTOUPDATE_SCRIPT"
   echo "🪵 Log file:  $HOME/autoupdate.log"
 fi

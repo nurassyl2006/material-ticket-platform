@@ -19,6 +19,8 @@
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist",
     "deploy:server": "npm run build && rsync -avz --delete dist/ service@10.1.13.50:~/material-ticket-platform/dist/",
+    "deploy:setup": "bash scripts/setup-passwordless-deploy.sh",
+    "ship": "bash scripts/ship.sh",
     "update:server": "ssh -t service@10.1.13.50 \"export NVM_DIR=\\\"\\$HOME/.nvm\\\"; [ -s \\\"\\$NVM_DIR/nvm.sh\\\" ] && . \\\"\\$NVM_DIR/nvm.sh\\\"; cd ~/material-ticket-platform && git fetch origin main && git reset --hard origin/main && npm install && npm run build && (pm2 restart all --update-env 2>/dev/null || systemctl --user restart eduops 2>/dev/null || (pkill -f 'node.*server/index.js' || true; sleep 1; setsid env NODE_ENV=production ALLOWED_ORIGINS='https://support.ardingly.edu.kz' node server/index.js </dev/null >> ~/server.log 2>&1 & disown 2>/dev/null || true)) && sleep 2 && curl -sf http://127.0.0.1:5001/api/health && echo ''\"",
     "autoupdate:install": "ssh -t service@10.1.13.50 \"cd ~/material-ticket-platform && git fetch origin main && git reset --hard origin/main && bash scripts/install-autoupdate-cron.sh\"",
     "autoupdate:logs": "ssh -t service@10.1.13.50 \"tail -n 50 -f ~/autoupdate.log\"",
