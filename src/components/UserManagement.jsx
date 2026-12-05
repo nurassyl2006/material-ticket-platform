@@ -63,6 +63,7 @@ function getRoleIconComponent(iconName) {
 
 const LIGHT_ROLE_COLORS = {
   director: { color: '#4338ca', bg: '#eef2ff', border: '#c7d2fe' },
+  observer: { color: '#4f46e5', bg: '#eef2ff', border: '#c7d2fe' },
   facilities_manager: { color: '#6d28d9', bg: '#f5f3ff', border: '#ddd6fe' },
   storage_manager: { color: '#b45309', bg: '#fef3c7', border: '#fde68a' },
   stationary_manager: { color: '#1d4ed8', bg: '#dbeafe', border: '#bfdbfe' },

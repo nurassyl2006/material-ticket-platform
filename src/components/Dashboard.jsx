@@ -1,20 +1,20 @@
 import React, { useState } from 'react';
 import { useApp } from '../AppContext';
-import { 
-  ClipboardList, 
-  CheckCircle2, 
-  ShoppingBag, 
-  AlertTriangle, 
-  ArrowRight, 
-  UserCheck, 
-  Plus, 
-  Laptop, 
-  Truck, 
-  Package, 
-  Clock, 
-  DollarSign, 
-  TrendingUp, 
-  CheckCircle, 
+import {
+  ClipboardList,
+  CheckCircle2,
+  ShoppingBag,
+  AlertTriangle,
+  ArrowRight,
+  UserCheck,
+  Plus,
+  Laptop,
+  Truck,
+  Package,
+  Clock,
+  DollarSign,
+  TrendingUp,
+  CheckCircle,
   Users,
   Layers,
   ChevronRight,
@@ -36,7 +36,7 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
   const canSilentDelete = role === 'director' || role === 'admin';
   const staffScope = getStaffManagementScope(role, currentUser);
 
-  const hasDailyDigestAccess = canAccessDailyDigestFn ? canAccessDailyDigestFn(role) : (['director', 'admin', 'engineer', 'head_engineer', 'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager', 'finance', 'accountant', 'cleaning_head', 'cleaning', 'it_support'].includes(role));
+  const hasDailyDigestAccess = canAccessDailyDigestFn ? canAccessDailyDigestFn(role) : (['director', 'admin', 'observer', 'engineer', 'head_engineer', 'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager', 'finance', 'accountant', 'cleaning_head', 'cleaning', 'it_support'].includes(role));
 
   // Scoped tickets that this user is authorized/related to see
   const scopedTickets = appScopedTickets || [];
@@ -46,7 +46,7 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
   const pendingCount = scopedTickets.filter(t => t.status === 'pending').length;
   const inProgressCount = scopedTickets.filter(t => t.status === 'in_progress' || t.status === 'purchasing').length;
   const completedCount = scopedTickets.filter(t => t.status === 'completed' || t.status === 'delivered' || t.status === 'issued').length;
-  
+
   // Total Spent (₸) from storage purchasing and facility parts
   const totalSpent = scopedTickets.reduce((sum, tk) => sum + (Number(tk.purchaseCost) || 0), 0);
 
@@ -54,7 +54,7 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
   const todayDateStr = new Date().toISOString().slice(0, 10);
   const todayCreatedTickets = scopedTickets.filter(t => (t.createdAt || '').slice(0, 10) === todayDateStr);
   const todayCreatedCount = todayCreatedTickets.length;
-  const todayFinishedCount = scopedTickets.filter(t => 
+  const todayFinishedCount = scopedTickets.filter(t =>
     (t.status === 'completed' || t.status === 'delivered' || t.status === 'issued') &&
     ((t.completedAt || t.updatedAt || '').slice(0, 10) === todayDateStr || (t.createdAt || '').slice(0, 10) === todayDateStr)
   ).length;
@@ -114,7 +114,7 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
     const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
     const createdInMonth = scopedTickets.filter(tk => (tk.createdAt || '').startsWith(monthPrefix));
-    const finishedInMonth = scopedTickets.filter(tk => 
+    const finishedInMonth = scopedTickets.filter(tk =>
       (tk.status === 'completed' || tk.status === 'delivered' || tk.status === 'issued') &&
       ((tk.completedAt || tk.updatedAt || '').startsWith(monthPrefix) || (tk.createdAt || '').startsWith(monthPrefix))
     );
@@ -150,6 +150,9 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
     if (role === 'facilities_manager') {
       return lang === 'ru' ? 'Менеджер АХО • Ежедневный операционный контроль' : lang === 'kk' ? 'АХО менеджері • Күнделікті операциялық бақылау' : 'Facilities Management Daily Operations Intelligence';
     }
+    if (role === 'observer') {
+      return lang === 'ru' ? 'Наблюдатель • Обзор всех заявок школы (Только просмотр)' : lang === 'kk' ? 'Бақылаушы • Барлық өтінімдерге шолу (Тек көру)' : 'Supervisor / Observer • School-Wide Read-Only Overview';
+    }
     return lang === 'ru' ? 'Ежедневный операционный контроль директора' : lang === 'kk' ? 'Директордың күнделікті операциялық бақылауы' : 'Director Daily Ticket Intelligence & Operations';
   }, [role, lang]);
 
@@ -177,7 +180,7 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      
+
       {/* Compact Operations Action Bar */}
       <div
         style={{
@@ -751,9 +754,9 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
       {/* ============================================================== */}
       {/* 2. EXECUTIVE KPI CARDS & OPERATIONS REPORTS (Leadership / Staff) */}
       {/* ============================================================== */}
-      {hasDailyDigestAccess && (role === 'director' || role === 'admin' || role === 'head_engineer' || role === 'facilities_manager' || role === 'finance') && (
+      {hasDailyDigestAccess && (role === 'director' || role === 'admin' || role === 'observer' || role === 'head_engineer' || role === 'facilities_manager' || role === 'finance') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '8px' }}>
-          
+
           {/* Executive Operations Reports Hub (Daily, Weekly, Monthly) */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -768,7 +771,7 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '12px' }}>
-            
+
             {/* 1. DAILY REPORT CARD */}
             <div
               onClick={() => { setActiveTab('daily-digest'); navigate('/daily-digest'); }}
@@ -1039,10 +1042,10 @@ export const Dashboard = ({ setActiveTab, onOpenNewTicket }) => {
           </div>
         </div>
       )}
-      {(role === 'director' || role === 'admin') && (
+      {(role === 'director' || role === 'admin' || role === 'observer') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div className="dashboard-stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
-            
+
             {/* Total School Requests */}
             <div
               style={{

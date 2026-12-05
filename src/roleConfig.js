@@ -22,6 +22,23 @@ export const DEFAULT_ROLES = {
     canViewDailyDigest: true,
     allowedCategories: ['all']
   },
+  observer: {
+    key: 'observer',
+    label: 'Supervisor / Observer (View All)',
+    labelRu: 'Наблюдатель / Куратор (Только просмотр)',
+    labelKk: 'Бақылаушы / Куратор (Тек көру)',
+    color: '#6366f1',
+    bg: 'rgba(99, 102, 241, 0.15)',
+    border: 'rgba(99, 102, 241, 0.35)',
+    icon: 'ShieldCheck',
+    scope: 'View all school tickets, department progress & reports (read-only; cannot edit, delete, or manage staff)',
+    scopeRu: 'Просмотр всех заявок школы, аналитики и отчетов (только чтение — без редактирования, удаления и управления персоналом)',
+    scopeKk: 'Барлық мектеп өтінімдерін, аналитика мен есептерді көру (тек оқу — өңдеу, жою және қызметкерлерді басқару жоқ)',
+    canViewStorage: true,
+    canManageStock: false,
+    canViewDailyDigest: true,
+    allowedCategories: ['all']
+  },
   facilities_manager: {
     key: 'facilities_manager',
     label: 'Facilities Manager',
@@ -284,11 +301,11 @@ export const DEFAULT_ROLES = {
  */
 export function getRoleDefinition(roleKey, customRoles = {}) {
   const merged = { ...DEFAULT_ROLES, ...customRoles };
-  const normalizedKey = roleKey === 'admin' ? 'director' 
-    : (roleKey === 'workerA' || roleKey === 'workerB' ? 'storage_manager' 
-    : (roleKey === 'head_it' ? 'it_head' 
-    : (roleKey === 'security' ? 'security_head' 
-    : roleKey)));
+  const normalizedKey = roleKey === 'admin' ? 'director'
+    : (roleKey === 'workerA' || roleKey === 'workerB' ? 'storage_manager'
+      : (roleKey === 'head_it' ? 'it_head'
+        : (roleKey === 'security' ? 'security_head'
+          : roleKey)));
   return merged[normalizedKey] || merged[roleKey] || {
     key: roleKey,
     label: roleKey,
@@ -314,7 +331,7 @@ export function getRoleDefinition(roleKey, customRoles = {}) {
  */
 export function canRoleAccessDailyDigest(roleKey, customRoles = {}) {
   if ([
-    'director', 'admin', 'head_engineer', 'engineer', 'storage_manager', 'stationary_manager',
+    'director', 'admin', 'observer', 'head_engineer', 'engineer', 'storage_manager', 'stationary_manager',
     'workerA', 'workerB', 'facilities_manager', 'finance', 'accountant',
     'cleaning_head', 'cleaning', 'it_support', 'it_head', 'head_it', 'security_head', 'security'
   ].includes(roleKey)) {
@@ -329,8 +346,8 @@ export function canRoleAccessDailyDigest(roleKey, customRoles = {}) {
  */
 export function canRoleAccessStorage(roleKey, customRoles = {}) {
   if ([
-    'director', 'admin', 'finance', 'accountant', 'head_engineer', 
-    'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager', 
+    'director', 'admin', 'observer', 'finance', 'accountant', 'head_engineer',
+    'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager',
     'it_head', 'cleaning_head'
   ].includes(roleKey)) return true;
   const def = getRoleDefinition(roleKey, customRoles);
@@ -341,6 +358,7 @@ export function canRoleAccessStorage(roleKey, customRoles = {}) {
  * Check if a role can manage stock (deduct quantities, edit items, add items, confirm returns)
  */
 export function canRoleManageStock(roleKey, customRoles = {}) {
+  if (roleKey === 'observer') return false;
   if (roleKey === 'director' || roleKey === 'admin') return true;
   const def = getRoleDefinition(roleKey, customRoles);
   return Boolean(def.canManageStock);
@@ -351,7 +369,7 @@ export function canRoleManageStock(roleKey, customRoles = {}) {
  */
 export function getRoleAllowedCategories(roleKey, customRoles = {}, allCategories = []) {
   if ([
-    'director', 'admin', 'storage_manager', 'workerA', 'workerB', 
+    'director', 'admin', 'observer', 'storage_manager', 'workerA', 'workerB',
     'finance', 'accountant', 'head_engineer', 'it_head', 'facilities_manager'
   ].includes(roleKey)) {
     return allCategories.map(c => c.id || c.key);
@@ -371,7 +389,7 @@ export function getRoleAllowedCategories(roleKey, customRoles = {}, allCategorie
  */
 export function isCategoryAllowedForRole(categoryId, roleKey, customRoles = {}, allCategories = []) {
   if ([
-    'director', 'admin', 'storage_manager', 'workerA', 'workerB', 
+    'director', 'admin', 'observer', 'storage_manager', 'workerA', 'workerB',
     'finance', 'accountant', 'head_engineer', 'it_head', 'facilities_manager'
   ].includes(roleKey)) {
     return true;

@@ -558,6 +558,25 @@ export const TicketCard = ({
             </button>
           )}
 
+          {/* Read-Only Details Button for Observer */}
+          {role === 'observer' && (
+            <button
+              type="button"
+              onClick={() => onSelectTicket(ticket)}
+              className="fluent-btn-secondary"
+              style={{
+                height: '28px',
+                padding: '0 12px',
+                fontSize: '12px',
+                border: '1px solid var(--border-color)',
+                color: 'var(--text-main)',
+                background: 'var(--bg-subtle)'
+              }}
+            >
+              👁️ {lang === 'ru' ? 'Подробнее' : lang === 'kk' ? 'Толығырақ' : 'View Details'}
+            </button>
+          )}
+
           {/* Direct 1-Click Start Work Button for Pending Tickets */}
           {canProcessTicket(ticket) && !isCompleted && !isDeclined && ticket.status === 'pending' && targetDept !== 'storage' && !(ticket.isReturnable && ticket.returnStatus === 'borrowed') && (
             <button

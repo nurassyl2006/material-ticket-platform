@@ -1,14 +1,14 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { useApp } from '../AppContext';
-import { 
-  Plus, 
-  MapPin, 
-  Search, 
-  Layers, 
-  List, 
-  Package, 
-  AlertTriangle, 
-  CheckCircle2, 
+import {
+  Plus,
+  MapPin,
+  Search,
+  Layers,
+  List,
+  Package,
+  AlertTriangle,
+  CheckCircle2,
   Filter,
   Camera,
   ImagePlus,
@@ -26,13 +26,13 @@ import { openImageInNewTab } from '../utils/imageUtils';
 import { CategoryEditorModal } from './CategoryEditorModal';
 
 export const InventoryManager = ({ onOpenNewTicket }) => {
-  const { 
-    t, 
-    inventory, 
-    addInventoryItem, 
-    updateInventoryQty, 
-    addPhotosToInventoryItem, 
-    role, 
+  const {
+    t,
+    inventory,
+    addInventoryItem,
+    updateInventoryQty,
+    addPhotosToInventoryItem,
+    role,
     lang,
     tickets,
     confirmTicketReturn,
@@ -44,7 +44,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
     isCategoryAllowed,
     createStorageCategory
   } = useApp();
-  
+
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'ok' | 'low' | 'out'
   const [searchTerm, setSearchTerm] = useState('');
@@ -63,7 +63,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
   const existingItemCameraRef = useRef(null);
   const [targetItemForPhoto, setTargetItemForPhoto] = useState(null);
   const [confirmingLoanId, setConfirmingLoanId] = useState(null);
-  
+
   const [newItem, setNewItem] = useState({
     name: '',
     category: 'stationary',
@@ -88,14 +88,14 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
   }, [customCategories]);
 
   const visibleCategories = useMemo(() => {
-    if (role === 'director' || role === 'admin' || role === 'storage_manager' || role === 'workerA') {
+    if (role === 'director' || role === 'admin' || role === 'observer' || role === 'storage_manager' || role === 'workerA') {
       return allAvailableCategories;
     }
     return allAvailableCategories.filter(cat => allowedCategoryIds.includes(cat.id || cat.key));
   }, [allAvailableCategories, role, allowedCategoryIds]);
 
   const permittedInventory = useMemo(() => {
-    if (role === 'director' || role === 'admin' || role === 'storage_manager' || role === 'workerA') {
+    if (role === 'director' || role === 'admin' || role === 'observer' || role === 'storage_manager' || role === 'workerA') {
       return inventory || [];
     }
     return (inventory || []).filter(item => {
@@ -202,8 +202,8 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
 
   // Active Lesson Loans: temporary items currently issued to teachers for 1-2 lessons
   const activeLoans = useMemo(() => {
-    return (tickets || []).filter(ticket => 
-      Boolean(ticket.isReturnable) && 
+    return (tickets || []).filter(ticket =>
+      Boolean(ticket.isReturnable) &&
       (ticket.returnStatus === 'borrowed' || ticket.returnStatus === 'returned_by_teacher')
     );
   }, [tickets]);
@@ -293,8 +293,8 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
 
   // Divided / Grouped Items
   const groupedCategories = useMemo(() => {
-    const activeCats = selectedCategory === 'all' 
-      ? visibleCategories 
+    const activeCats = selectedCategory === 'all'
+      ? visibleCategories
       : visibleCategories.filter(c => c.id === selectedCategory);
 
     return activeCats.map(cat => {
@@ -317,13 +317,13 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
   const getStockStatusBadge = (qty, minLevel) => {
     if (qty === 0) {
       return (
-        <span style={{ 
-          background: 'rgba(239, 68, 68, 0.18)', 
-          color: '#f87171', 
+        <span style={{
+          background: 'rgba(239, 68, 68, 0.18)',
+          color: '#f87171',
           border: '1px solid rgba(239, 68, 68, 0.35)',
-          padding: '3px 8px', 
-          borderRadius: '12px', 
-          fontSize: '11px', 
+          padding: '3px 8px',
+          borderRadius: '12px',
+          fontSize: '11px',
           fontWeight: '700',
           display: 'inline-flex',
           alignItems: 'center',
@@ -335,13 +335,13 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
     }
     if (qty <= minLevel) {
       return (
-        <span style={{ 
-          background: 'rgba(245, 158, 11, 0.18)', 
-          color: '#fbbf24', 
+        <span style={{
+          background: 'rgba(245, 158, 11, 0.18)',
+          color: '#fbbf24',
           border: '1px solid rgba(245, 158, 11, 0.35)',
-          padding: '3px 8px', 
-          borderRadius: '12px', 
-          fontSize: '11px', 
+          padding: '3px 8px',
+          borderRadius: '12px',
+          fontSize: '11px',
           fontWeight: '700',
           display: 'inline-flex',
           alignItems: 'center',
@@ -352,13 +352,13 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
       );
     }
     return (
-      <span style={{ 
-        background: 'rgba(16, 185, 129, 0.15)', 
-        color: '#34d399', 
+      <span style={{
+        background: 'rgba(16, 185, 129, 0.15)',
+        color: '#34d399',
         border: '1px solid rgba(16, 185, 129, 0.3)',
-        padding: '3px 8px', 
-        borderRadius: '12px', 
-        fontSize: '11px', 
+        padding: '3px 8px',
+        borderRadius: '12px',
+        fontSize: '11px',
         fontWeight: '700',
         display: 'inline-flex',
         alignItems: 'center',
@@ -389,7 +389,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      
+
       {/* Hidden file inputs for adding photo to existing items */}
       <input
         type="file"
@@ -413,21 +413,21 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
             <span style={{ fontSize: '24px' }}>📦</span>
             <h2 style={{ fontSize: '22px', fontWeight: '800', color: '#fff', margin: 0 }}>
-              {canManageStock 
-                ? t.inventory.title 
+              {canManageStock
+                ? t.inventory.title
                 : (t.inventory.teacherCatalogTitle || (lang === 'ru' ? 'Каталог канцтоваров и материалов' : 'School Stationery Catalog'))}
             </h2>
           </div>
           <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: 0 }}>
             {canManageStock
-              ? (lang === 'ru' 
-                  ? 'База данных склада с фотографиями товаров, разделенная по категориям: канцелярия, маркетинг, мебель и др.'
-                  : lang === 'kk'
+              ? (lang === 'ru'
+                ? 'База данных склада с фотографиями товаров, разделенная по категориям: канцелярия, маркетинг, мебель и др.'
+                : lang === 'kk'
                   ? 'Тауар суреттері бар санатталған қойма дерекқоры: кеңсе, маркетинг, жиһаз, электроника т.б.'
                   : 'Warehouse database with photo proof partitioned into categories: stationery, marketing, furniture, etc.')
               : (t.inventory.teacherCatalogSubtitle || (lang === 'ru'
-                  ? 'Ознакомьтесь с доступными канцтоварами для уроков и закажите нужное в кабинет.'
-                  : 'Browse classroom supplies and request items needed for your lessons.'))}
+                ? 'Ознакомьтесь с доступными канцтоварами для уроков и закажите нужное в кабинет.'
+                : 'Browse classroom supplies and request items needed for your lessons.'))}
           </p>
         </div>
 
@@ -583,8 +583,8 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                   {lang === 'ru'
                     ? 'Канцелярия и оборудование, выданные учителям на 1-2 урока. После возврата учителем завсклад подтверждает получение, и количество автоматически возвращается на склад.'
                     : lang === 'kk'
-                    ? 'Мұғалімдерге 1-2 сабаққа берілген кеңсе заттары. Мұғалім қайтарған соң қоймашы қабылдайды және қалдық автоматты түрде қоймаға қайтарылады.'
-                    : 'Stationery and equipment issued to teachers for 1-2 lessons. Once returned, storage manager confirms receipt and stock is automatically restored.'}
+                      ? 'Мұғалімдерге 1-2 сабаққа берілген кеңсе заттары. Мұғалім қайтарған соң қоймашы қабылдайды және қалдық автоматты түрде қоймаға қайтарылады.'
+                      : 'Stationery and equipment issued to teachers for 1-2 lessons. Once returned, storage manager confirms receipt and stock is automatically restored.'}
                 </p>
               </div>
             </div>
@@ -626,8 +626,8 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                         border: isReturnedByTeacher ? '1px solid rgba(34, 197, 94, 0.35)' : '1px solid rgba(249, 115, 22, 0.35)',
                         whiteSpace: 'nowrap'
                       }}>
-                        {isReturnedByTeacher 
-                          ? (lang === 'ru' ? '⏳ Учитель вернул' : lang === 'kk' ? '⏳ Қайтарылды' : '⏳ Teacher Returned') 
+                        {isReturnedByTeacher
+                          ? (lang === 'ru' ? '⏳ Учитель вернул' : lang === 'kk' ? '⏳ Қайтарылды' : '⏳ Teacher Returned')
                           : (lang === 'ru' ? '⏱️ На уроке' : lang === 'kk' ? '⏱️ Сабақта' : '⏱️ In Class')}
                       </span>
                     </div>
@@ -723,14 +723,14 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: '20px' }}>📁</span>
               {canManageStock && (
-                <span style={{ 
-                  fontSize: '11px', 
-                  fontWeight: '700', 
-                  background: 'var(--bg-subtle, rgba(255,255,255,0.1))', 
-                  color: 'var(--text-main, #fff)', 
+                <span style={{
+                  fontSize: '11px',
+                  fontWeight: '700',
+                  background: 'var(--bg-subtle, rgba(255,255,255,0.1))',
+                  color: 'var(--text-main, #fff)',
                   border: '1px solid var(--border-color)',
-                  padding: '2px 8px', 
-                  borderRadius: '10px' 
+                  padding: '2px 8px',
+                  borderRadius: '10px'
                 }}>
                   {overallTotals.totalItems}
                 </span>
@@ -741,7 +741,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                 {t.inventory.allCategories || 'All Categories'}
               </div>
               <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                {canManageStock 
+                {canManageStock
                   ? `${visibleCategories.length} ${lang === 'ru' ? 'категорий' : lang === 'kk' ? 'санат' : 'divisions'}`
                   : (lang === 'ru' ? 'Все разделы каталога' : lang === 'kk' ? 'Барлық санаттар' : 'All Catalog Sections')}
               </div>
@@ -782,7 +782,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                         </span>
                       )}
                       {cat.id === 'stationary_loan' && activeLoans.length > 0 && (
-                        <span 
+                        <span
                           title={lang === 'ru' ? `${activeLoans.length} предметов сейчас на руках у учителей` : `${activeLoans.length} items currently on loan with teachers`}
                           style={{
                             fontSize: '10px',
@@ -800,14 +800,14 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                           ⏱️ {activeLoans.length}
                         </span>
                       )}
-                      <span style={{ 
-                        fontSize: '11px', 
-                        fontWeight: '700', 
-                        background: 'var(--bg-subtle, rgba(255,255,255,0.08))', 
-                        color: cat.color, 
+                      <span style={{
+                        fontSize: '11px',
+                        fontWeight: '700',
+                        background: 'var(--bg-subtle, rgba(255,255,255,0.08))',
+                        color: cat.color,
                         border: '1px solid var(--border-color)',
-                        padding: '2px 8px', 
-                        borderRadius: '10px' 
+                        padding: '2px 8px',
+                        borderRadius: '10px'
                       }}>
                         {st.count}
                       </span>
@@ -816,9 +816,9 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                 </div>
 
                 <div>
-                  <div style={{ 
-                    fontSize: '13px', 
-                    fontWeight: '700', 
+                  <div style={{
+                    fontSize: '13px',
+                    fontWeight: '700',
                     color: isSelected ? cat.color : 'var(--text-main, #fff)',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
@@ -827,11 +827,11 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                     {getCategoryLabel(cat.id, lang, true)}
                   </div>
                   <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {canManageStock 
+                    {canManageStock
                       ? `${st.totalQty} ${lang === 'ru' ? 'шт / ед.' : lang === 'kk' ? 'дана' : 'units'}`
-                      : (cat.isReturnable 
-                          ? (lang === 'ru' ? '⏱️ На 1-2 урока' : lang === 'kk' ? '⏱️ 1-2 сабаққа' : '⏱️ 1-2 Lessons Loan')
-                          : (lang === 'ru' ? '✏️ Выдача в кабинет' : lang === 'kk' ? '✏️ Кабинетке' : '✏️ Consumable'))}
+                      : (cat.isReturnable
+                        ? (lang === 'ru' ? '⏱️ На 1-2 урока' : lang === 'kk' ? '⏱️ 1-2 сабаққа' : '⏱️ 1-2 Lessons Loan')
+                        : (lang === 'ru' ? '✏️ Выдача в кабинет' : lang === 'kk' ? '✏️ Кабинетке' : '✏️ Consumable'))}
                   </div>
                 </div>
               </div>
@@ -842,7 +842,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
 
       {/* Filter & Search Bar */}
       <div className="glass-panel" style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        
+
         {/* Category Pill Tabs */}
         <div className="mobile-overflow-x" style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '4px' }}>
           <button
@@ -890,12 +890,12 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                 <span>{cat.icon}</span>
                 <span>{getCategoryLabel(cat.id, lang, true)}</span>
                 {canManageStock && (
-                  <span style={{ 
-                    background: isCatActive ? 'rgba(0,0,0,0.25)' : 'var(--bg-subtle, rgba(255,255,255,0.12))', 
+                  <span style={{
+                    background: isCatActive ? 'rgba(0,0,0,0.25)' : 'var(--bg-subtle, rgba(255,255,255,0.12))',
                     color: isCatActive ? '#ffffff' : 'var(--text-main)',
-                    padding: '1px 6px', 
-                    borderRadius: '10px', 
-                    fontSize: '10px' 
+                    padding: '1px 6px',
+                    borderRadius: '10px',
+                    fontSize: '10px'
                   }}>
                     {count}
                   </span>
@@ -907,7 +907,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
 
         {/* Search & Status Filters */}
         <div className="inventory-filter-bar" style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-          
+
           {/* Search Input */}
           <div className="inventory-search-box" style={{ position: 'relative', flex: '1', minWidth: '240px' }}>
             <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
@@ -1033,11 +1033,11 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
             </div>
           ) : (
             groupedCategories.map(cat => (
-              <div 
-                key={cat.id} 
-                className="glass-panel" 
-                style={{ 
-                  padding: '0', 
+              <div
+                key={cat.id}
+                className="glass-panel"
+                style={{
+                  padding: '0',
                   overflow: 'hidden',
                   border: `1px solid ${cat.borderColor || 'var(--border-color)'}`
                 }}
@@ -1158,9 +1158,9 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                         {cat.items.map((item, idx) => {
                           const hasPhotos = item.photos && item.photos.length > 0;
                           return (
-                            <tr 
-                              key={item.id} 
-                              style={{ 
+                            <tr
+                              key={item.id}
+                              style={{
                                 borderBottom: idx !== cat.items.length - 1 ? '1px solid var(--border-color, rgba(255,255,255,0.05))' : 'none',
                                 transition: 'background 0.15s ease'
                               }}
@@ -1170,7 +1170,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                                   {/* Item Photo Thumbnail */}
                                   <div style={{ position: 'relative', width: '42px', height: '42px', flexShrink: 0 }}>
                                     {hasPhotos ? (
-                                      <div 
+                                      <div
                                         onClick={() => setPreviewPhoto({
                                           url: item.photos[0],
                                           name: item.name,
@@ -1189,10 +1189,10 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                                           position: 'relative'
                                         }}
                                       >
-                                        <img 
-                                          src={item.photos[0]} 
-                                          alt={item.name} 
-                                          style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                                        <img
+                                          src={item.photos[0]}
+                                          alt={item.name}
+                                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                                         />
                                         {item.photos.length > 1 && (
                                           <span style={{
@@ -1211,7 +1211,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                                         )}
                                       </div>
                                     ) : (
-                                      <div 
+                                      <div
                                         style={{
                                           width: '100%',
                                           height: '100%',
@@ -1284,13 +1284,13 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                               ) : (
                                 <td style={{ padding: '14px 20px' }}>
                                   {item.quantity > 0 ? (
-                                    <span style={{ 
-                                      background: 'rgba(16, 185, 129, 0.15)', 
-                                      color: '#34d399', 
+                                    <span style={{
+                                      background: 'rgba(16, 185, 129, 0.15)',
+                                      color: '#34d399',
                                       border: '1px solid rgba(16, 185, 129, 0.3)',
-                                      padding: '3px 8px', 
-                                      borderRadius: '12px', 
-                                      fontSize: '11px', 
+                                      padding: '3px 8px',
+                                      borderRadius: '12px',
+                                      fontSize: '11px',
                                       fontWeight: '700',
                                       display: 'inline-flex',
                                       alignItems: 'center',
@@ -1299,13 +1299,13 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                                       ✓ {t.inventory.available || (lang === 'ru' ? 'В наличии' : 'In Stock')}
                                     </span>
                                   ) : (
-                                    <span style={{ 
-                                      background: 'rgba(239, 68, 68, 0.15)', 
-                                      color: '#f87171', 
+                                    <span style={{
+                                      background: 'rgba(239, 68, 68, 0.15)',
+                                      color: '#f87171',
                                       border: '1px solid rgba(239, 68, 68, 0.3)',
-                                      padding: '3px 8px', 
-                                      borderRadius: '12px', 
-                                      fontSize: '11px', 
+                                      padding: '3px 8px',
+                                      borderRadius: '12px',
+                                      fontSize: '11px',
                                       fontWeight: '700',
                                       display: 'inline-flex',
                                       alignItems: 'center',
@@ -1347,27 +1347,27 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                                     </button>
 
                                     {/* Quantity Controls */}
-                                    <div style={{ 
-                                      display: 'inline-flex', 
-                                      alignItems: 'center', 
-                                      gap: '4px', 
-                                      background: 'rgba(15, 23, 42, 0.7)', 
-                                      padding: '3px 6px', 
-                                      borderRadius: '6px', 
-                                      border: '1px solid var(--border-color)' 
+                                    <div style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                      background: 'rgba(15, 23, 42, 0.7)',
+                                      padding: '3px 6px',
+                                      borderRadius: '6px',
+                                      border: '1px solid var(--border-color)'
                                     }}>
                                       <button
                                         onClick={() => updateInventoryQty(item.id, item.quantity - 1)}
                                         title="Decrease quantity by 1"
-                                        style={{ 
-                                          background: 'rgba(255,255,255,0.1)', 
-                                          color: '#fff', 
-                                          width: '24px', 
-                                          height: '24px', 
-                                          borderRadius: '4px', 
-                                          fontWeight: 'bold', 
-                                          border: 'none', 
-                                          cursor: 'pointer' 
+                                        style={{
+                                          background: 'rgba(255,255,255,0.1)',
+                                          color: '#fff',
+                                          width: '24px',
+                                          height: '24px',
+                                          borderRadius: '4px',
+                                          fontWeight: 'bold',
+                                          border: 'none',
+                                          cursor: 'pointer'
                                         }}
                                       >
                                         -
@@ -1378,15 +1378,15 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                                       <button
                                         onClick={() => updateInventoryQty(item.id, item.quantity + 1)}
                                         title="Increase quantity by 1"
-                                        style={{ 
-                                          background: 'rgba(255,255,255,0.1)', 
-                                          color: '#fff', 
-                                          width: '24px', 
-                                          height: '24px', 
-                                          borderRadius: '4px', 
-                                          fontWeight: 'bold', 
-                                          border: 'none', 
-                                          cursor: 'pointer' 
+                                        style={{
+                                          background: 'rgba(255,255,255,0.1)',
+                                          color: '#fff',
+                                          width: '24px',
+                                          height: '24px',
+                                          borderRadius: '4px',
+                                          fontWeight: 'bold',
+                                          border: 'none',
+                                          cursor: 'pointer'
                                         }}
                                       >
                                         +
@@ -1486,7 +1486,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                                 <img src={item.photos[0]} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                               </div>
                             ) : (
-                              <div 
+                              <div
                                 style={{
                                   width: '100%',
                                   height: '100%',
@@ -1541,11 +1541,11 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                       </td>
 
                       <td style={{ padding: '16px 20px' }}>
-                        <span style={{ 
-                          background: meta.bgColor, 
+                        <span style={{
+                          background: meta.bgColor,
                           color: meta.color,
                           border: `1px solid ${meta.borderColor}`,
-                          padding: '3px 8px', 
+                          padding: '3px 8px',
                           borderRadius: '6px',
                           fontSize: '12px',
                           fontWeight: '600',
@@ -1571,13 +1571,13 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                       ) : (
                         <td style={{ padding: '16px 20px' }}>
                           {item.quantity > 0 ? (
-                            <span style={{ 
-                              background: 'rgba(16, 185, 129, 0.15)', 
-                              color: '#34d399', 
+                            <span style={{
+                              background: 'rgba(16, 185, 129, 0.15)',
+                              color: '#34d399',
                               border: '1px solid rgba(16, 185, 129, 0.3)',
-                              padding: '3px 8px', 
-                              borderRadius: '12px', 
-                              fontSize: '11px', 
+                              padding: '3px 8px',
+                              borderRadius: '12px',
+                              fontSize: '11px',
                               fontWeight: '700',
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -1586,13 +1586,13 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                               ✓ {t.inventory.available || (lang === 'ru' ? 'В наличии' : 'In Stock')}
                             </span>
                           ) : (
-                            <span style={{ 
-                              background: 'rgba(239, 68, 68, 0.15)', 
-                              color: '#f87171', 
+                            <span style={{
+                              background: 'rgba(239, 68, 68, 0.15)',
+                              color: '#f87171',
                               border: '1px solid rgba(239, 68, 68, 0.3)',
-                              padding: '3px 8px', 
-                              borderRadius: '12px', 
-                              fontSize: '11px', 
+                              padding: '3px 8px',
+                              borderRadius: '12px',
+                              fontSize: '11px',
                               fontWeight: '700',
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -1699,7 +1699,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
           padding: '16px'
         }}>
           <div className="glass-panel animate-fade-in" style={{ width: '100%', maxWidth: '540px', padding: '28px', border: '1px solid rgba(245, 158, 11, 0.3)', maxHeight: '90vh', overflowY: 'auto' }}>
-            
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span style={{ fontSize: '20px' }}>📦</span>
@@ -1715,9 +1715,9 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                 ✕
               </button>
             </div>
-            
+
             <form onSubmit={handleAddSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              
+
               {/* Category Picker with Visual Icons */}
               <div>
                 <label style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block', marginBottom: '6px', fontWeight: '600' }}>
@@ -1768,11 +1768,11 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                       ✏️ {lang === 'ru' ? 'Расходные материалы' : lang === 'kk' ? 'Шығыс материалдары' : 'Consumable Supply'}
                     </div>
                     <div style={{ fontSize: '10px', color: 'var(--text-muted)', lineHeight: '1.3' }}>
-                      {lang === 'ru' 
-                        ? 'Выдаются учителю насовсем (бумага, маркеры, ручки). Возврат на склад не требуется.' 
-                        : lang === 'kk' 
-                        ? 'Мұғалімге біржола беріледі (қағаз, қалам, маркер). Қайтарылмайды.'
-                        : 'Given permanently to teacher (paper, markers, pens). No return required.'}
+                      {lang === 'ru'
+                        ? 'Выдаются учителю насовсем (бумага, маркеры, ручки). Возврат на склад не требуется.'
+                        : lang === 'kk'
+                          ? 'Мұғалімге біржола беріледі (қағаз, қалам, маркер). Қайтарылмайды.'
+                          : 'Given permanently to teacher (paper, markers, pens). No return required.'}
                     </div>
                   </button>
 
@@ -1794,11 +1794,11 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                       ⏱️ {lang === 'ru' ? 'Временная выдача (1-2 урока)' : lang === 'kk' ? '1-2 сабаққа уақытша' : 'Temporary Lesson Loan'}
                     </div>
                     <div style={{ fontSize: '10px', color: 'var(--text-muted)', lineHeight: '1.3' }}>
-                      {lang === 'ru' 
-                        ? 'Выдается на 1-2 урока. Учитель обязан вернуть, завсклад подтверждает возврат.' 
-                        : lang === 'kk' 
-                        ? '1-2 сабаққа беріледі. Мұғалім қайтаруға міндетті, қоймашы қабылдайды.'
-                        : 'Issued for 1-2 lessons. Teacher must return, storage manager confirms.'}
+                      {lang === 'ru'
+                        ? 'Выдается на 1-2 урока. Учитель обязан вернуть, завсклад подтверждает возврат.'
+                        : lang === 'kk'
+                          ? '1-2 сабаққа беріледі. Мұғалім қайтаруға міндетті, қоймашы қабылдайды.'
+                          : 'Issued for 1-2 lessons. Teacher must return, storage manager confirms.'}
                     </div>
                   </button>
                 </div>
@@ -1814,9 +1814,9 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                   required
                   placeholder={
                     newItem.category === 'marketing' ? 'e.g. School Branded Notebooks & Swag Bags' :
-                    newItem.category === 'furniture' ? 'e.g. Ergonomic Teacher Desk (Oak Wood)' :
-                    newItem.category === 'stationary' ? 'e.g. A4 Pastel Colored Paper (500 sheets)' :
-                    'e.g. Item title...'
+                      newItem.category === 'furniture' ? 'e.g. Ergonomic Teacher Desk (Oak Wood)' :
+                        newItem.category === 'stationary' ? 'e.g. A4 Pastel Colored Paper (500 sheets)' :
+                          'e.g. Item title...'
                   }
                   value={newItem.name}
                   onChange={e => setNewItem({ ...newItem, name: e.target.value })}
@@ -1987,10 +1987,10 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
                           border: '1px solid rgba(255, 255, 255, 0.2)'
                         }}
                       >
-                        <img 
-                          src={photoSrc} 
-                          alt={`new-item-photo-${idx}`} 
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                        <img
+                          src={photoSrc}
+                          alt={`new-item-photo-${idx}`}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                         />
                         <button
                           type="button"
@@ -2026,18 +2026,18 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
 
               {/* Modal Buttons */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '14px', borderTop: '1px solid var(--border-color)', paddingTop: '14px' }}>
-                <button 
-                  type="button" 
-                  onClick={() => setShowAddModal(false)} 
-                  className="fluent-btn-secondary" 
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="fluent-btn-secondary"
                   style={{ padding: '8px 16px', borderRadius: '6px', fontSize: '12px' }}
                 >
                   {t.common.cancel}
                 </button>
-                <button 
-                  type="submit" 
+                <button
+                  type="submit"
                   disabled={isCompressing}
-                  className="fluent-btn-primary" 
+                  className="fluent-btn-primary"
                   style={{ padding: '8px 20px', borderRadius: '6px', fontSize: '12px', fontWeight: '700' }}
                 >
                   {isCompressing ? '...' : t.common.save}
@@ -2052,7 +2052,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
 
       {/* Lightbox Photo Preview Modal */}
       {previewPhoto && (
-        <div 
+        <div
           onClick={() => setPreviewPhoto(null)}
           style={{
             position: 'fixed',
@@ -2070,7 +2070,7 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
             padding: '20px'
           }}
         >
-          <div 
+          <div
             onClick={e => e.stopPropagation()}
             style={{
               maxWidth: '800px',
@@ -2122,9 +2122,9 @@ export const InventoryManager = ({ onOpenNewTicket }) => {
 
             {/* High-Resolution Image Display */}
             <div style={{ padding: '20px', display: 'flex', justifyContent: 'center', background: '#020617' }}>
-              <img 
-                src={previewPhoto.url} 
-                alt={previewPhoto.name} 
+              <img
+                src={previewPhoto.url}
+                alt={previewPhoto.name}
                 style={{
                   maxHeight: '65vh',
                   maxWidth: '100%',

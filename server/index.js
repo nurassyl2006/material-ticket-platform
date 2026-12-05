@@ -113,7 +113,7 @@ const securityCleanupInterval = setInterval(() => {
   }
   try {
     db.prepare('DELETE FROM sessions WHERE expiresAt <= ?').run(new Date().toISOString());
-  } catch {}
+  } catch { }
 }, 10 * 60 * 1000);
 if (securityCleanupInterval.unref) securityCleanupInterval.unref();
 
@@ -268,12 +268,16 @@ function isDirector(auth) {
   return Boolean(auth && (auth.role === 'director' || auth.role === 'admin' || auth.roleKey === 'director'));
 }
 
+function isObserver(auth) {
+  return Boolean(auth && auth.role === 'observer');
+}
+
 function isOperationalStaff(auth) {
-  return Boolean(auth && !['teacher', 'parent', 'guest'].includes(auth.role));
+  return Boolean(auth && !['teacher', 'parent', 'guest', 'observer'].includes(auth.role));
 }
 
 function canManageStockRole(auth) {
-  if (!auth) return false;
+  if (!auth || isObserver(auth)) return false;
   if (isDirector(auth)) return true;
   return [
     'storage_manager', 'stationary_manager', 'workerA', 'workerB',
@@ -285,7 +289,7 @@ function canManageStockRole(auth) {
 // Server-side row-level authorization check for tickets (prevents IDOR)
 function canUserAccessTicket(ticket, auth) {
   if (!ticket || !auth) return false;
-  if (isDirector(auth)) return true;
+  if (isDirector(auth) || isObserver(auth)) return true;
 
   const role = auth.role;
   const myId = auth.userId;
@@ -332,6 +336,7 @@ function canUserAccessTicket(ticket, auth) {
 
 function canUserModifyTicket(ticket, auth) {
   if (!ticket || !auth) return false;
+  if (isObserver(auth)) return false;
   if (isDirector(auth)) return true;
   if (!isOperationalStaff(auth)) return false;
   return canUserAccessTicket(ticket, auth);
@@ -782,11 +787,11 @@ app.post('/api/tickets', (req, res, next) => {
     const notifId = `notif-${Date.now()}-${crypto.randomInt(100, 999)}`;
     const targetDept = newTicket.department === 'it' || newTicket.department === 'it_helpdesk' ? 'IT Specialist'
       : newTicket.department === 'cleaning' ? 'Cleaning Staff'
-      : newTicket.department === 'facilities' || newTicket.department === 'carpentry' ? 'Facilities Manager'
-      : newTicket.department === 'stationary' ? 'Stationery Manager'
-      : newTicket.department === 'storage' ? 'Storage Manager'
-      : newTicket.department === 'engineering' || newTicket.department === 'electrical' || newTicket.department === 'plumbing' ? 'Maintenance Engineer'
-      : 'All';
+        : newTicket.department === 'facilities' || newTicket.department === 'carpentry' ? 'Facilities Manager'
+          : newTicket.department === 'stationary' ? 'Stationery Manager'
+            : newTicket.department === 'storage' ? 'Storage Manager'
+              : newTicket.department === 'engineering' || newTicket.department === 'electrical' || newTicket.department === 'plumbing' ? 'Maintenance Engineer'
+                : 'All';
 
     db.prepare(`
       INSERT INTO notifications (id, recipientName, ticketId, title, message, status, read, createdAt)
@@ -810,7 +815,7 @@ app.post('/api/tickets', (req, res, next) => {
       `<b>Urgency:</b> ${escapeHtml(newTicket.urgency || 'medium')}\n` +
       `<b>Dept:</b> ${escapeHtml(targetDept)}\n` +
       (newTicket.description ? `<b>Details:</b> ${escapeHtml(newTicket.description)}\n` : '')
-    ).catch(() => {});
+    ).catch(() => { });
 
     const createdRow = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     res.status(201).json(formatTicket(createdRow));
@@ -897,7 +902,7 @@ function handleUpdateTicket(req, res) {
           updates.status,
           now
         );
-      } catch {}
+      } catch { }
 
       sendTelegramAlert(
         `📌 <b>Status Updated in EduOps</b>\n` +
@@ -905,7 +910,7 @@ function handleUpdateTicket(req, res) {
         `<b>New Status:</b> ${escapeHtml(String(updates.status).toUpperCase())}\n` +
         `<b>Staff:</b> ${escapeHtml(updates.assignedWorker || auth.user.name || 'Specialist')}\n` +
         (updates.notes ? `<b>Notes:</b> ${escapeHtml(updates.notes)}\n` : '')
-      ).catch(() => {});
+      ).catch(() => { });
     }
 
     const updatedRow = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
@@ -942,8 +947,8 @@ app.post('/api/tickets/:id/decline', (req, res) => {
     const now = new Date().toISOString();
     const cleanReason = clampStr(reason, 500);
     const who = auth.user.name || 'Specialist';
-    const updatedNotes = ticket.notes 
-      ? `${ticket.notes} | Declined by ${who}: ${cleanReason}` 
+    const updatedNotes = ticket.notes
+      ? `${ticket.notes} | Declined by ${who}: ${cleanReason}`
       : `Declined by ${who}: ${cleanReason}`;
 
     db.prepare(`
@@ -975,7 +980,7 @@ app.post('/api/tickets/:id/decline', (req, res) => {
       `<b>Staff:</b> ${escapeHtml(who)}\n` +
       `<b>Requester:</b> ${escapeHtml(ticket.teacherName || 'Staff')}\n` +
       `<b>Reason:</b> ${escapeHtml(cleanReason)}\n`
-    ).catch(() => {});
+    ).catch(() => { });
 
     const updated = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     res.json(formatTicket(updated));
@@ -1002,7 +1007,7 @@ app.post('/api/tickets/:id/return-by-teacher', (req, res) => {
 
     const now = new Date().toISOString();
     const safeNotes = clampStr(notes, 500);
-    const updatedNotes = safeNotes 
+    const updatedNotes = safeNotes
       ? (ticket.notes ? `${ticket.notes} | Teacher note: ${safeNotes}` : `Teacher note: ${safeNotes}`)
       : (ticket.notes || 'Teacher returned borrowed item to warehouse.');
 
@@ -1036,7 +1041,7 @@ app.post('/api/tickets/:id/return-by-teacher', (req, res) => {
       `<b>Teacher:</b> ${escapeHtml(ticket.teacherName || auth.user.name || 'Staff')}\n` +
       `<b>Status:</b> Awaiting Confirmation\n` +
       (safeNotes ? `<b>Note:</b> ${escapeHtml(safeNotes)}\n` : '')
-    ).catch(() => {});
+    ).catch(() => { });
 
     const updated = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     res.json(formatTicket(updated));
@@ -1064,7 +1069,7 @@ app.post('/api/tickets/:id/confirm-return', (req, res) => {
     const now = new Date().toISOString();
     const who = auth.user.name || 'Storage Manager';
     const safeNotes = clampStr(notes, 500);
-    const updatedNotes = safeNotes 
+    const updatedNotes = safeNotes
       ? (ticket.notes ? `${ticket.notes} | Return confirmed by ${who}: ${safeNotes}` : `Return confirmed by ${who}: ${safeNotes}`)
       : (ticket.notes ? `${ticket.notes} | Return confirmed by ${who}.` : `Return confirmed by ${who} - item received back.`);
 
@@ -1109,7 +1114,7 @@ app.post('/api/tickets/:id/confirm-return', (req, res) => {
       `<b>Confirmed By:</b> ${escapeHtml(who)}\n` +
       `<b>Teacher:</b> ${escapeHtml(ticket.teacherName || 'Staff')}\n` +
       `<b>Stock Restored:</b> +${Number(ticket.quantity) || 1}\n`
-    ).catch(() => {});
+    ).catch(() => { });
 
     const updated = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     res.json(formatTicket(updated));
@@ -1724,7 +1729,7 @@ app.patch('/api/users/:id/role', (req, res) => {
         `Your system role was changed to "${newRole}" by the Director.`,
         now
       );
-    } catch {}
+    } catch { }
 
     const updated = db.prepare('SELECT * FROM users WHERE id = ? OR roleKey = ?').get(user.id, user.roleKey);
     res.json(formatUser(updated));
@@ -1883,7 +1888,7 @@ app.get('/api/notifications', (req, res) => {
     const rows = db.prepare('SELECT * FROM notifications ORDER BY createdAt DESC LIMIT 100').all();
     const formatted = rows.map(n => ({ ...n, read: Boolean(n.read) }));
 
-    if (isDirector(auth)) {
+    if (isDirector(auth) || isObserver(auth)) {
       return res.json(formatted);
     }
 
@@ -2248,7 +2253,7 @@ app.get('/api/tunnel-status', (req, res) => {
         return res.json({ active: true, url });
       }
     }
-  } catch (e) {}
+  } catch (e) { }
   res.json({ active: false, url: '' });
 });
 
@@ -2388,12 +2393,12 @@ const handleShutdown = (signal) => {
   if (libraryProcess) {
     try {
       libraryProcess.kill('SIGTERM');
-    } catch {}
+    } catch { }
   }
   server.close(() => {
     try {
       db.close();
-    } catch {}
+    } catch { }
     console.log('Database and server closed.');
     process.exit(0);
   });

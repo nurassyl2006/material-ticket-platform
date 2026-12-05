@@ -1129,6 +1129,7 @@ export const DirectorDailyDigest = ({ onOpenNewTicket, currentPath, initialPerio
   }, [reportPeriod, dDict]);
 
   const roleBadgeTitle = useMemo(() => {
+    if (role === 'observer') return dDict.observerBadge || 'Supervisor / Observer (Read-Only)';
     if (role === 'engineer' || role === 'head_engineer') return dDict.mainEngineerBadge || 'Main Engineer Oversight';
     if (role === 'cleaning_head' || role === 'cleaning') return dDict.cleaningHeadBadge || 'Head of Cleaning Oversight';
     if (role === 'it_support') return dDict.itHeadBadge || 'Head of IT Oversight';
