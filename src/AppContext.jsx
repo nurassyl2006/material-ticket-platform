@@ -3,6 +3,8 @@ import { translations } from './translations';
 import { mockInventory, mockUsers } from './mockData';
 import {
   checkDbHealth,
+  setApiAuthToken,
+  getApiAuthToken,
   fetchTicketsFromDb,
   createTicketInDb,
   updateTicketInDb,
@@ -190,7 +192,11 @@ export const AppProvider = ({ children }) => {
   }, []);
 
   // Authentication session state
-  const [authToken, setAuthToken] = useState(() => safeGetItem('app_auth_token', ''));
+  const [authToken, setAuthToken] = useState(() => {
+    const initial = safeGetItem('app_auth_token', '');
+    if (initial) setApiAuthToken(initial);
+    return initial;
+  });
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     return safeGetItem('app_auth', 'false') === 'true';
   });
@@ -387,7 +393,7 @@ export const AppProvider = ({ children }) => {
     try {
       setDbStatus(prev => prev === 'connected' ? 'connected' : 'syncing');
 
-      const token = safeGetItem('app_auth_token', '');
+      const token = getApiAuthToken() || safeGetItem('app_auth_token', '');
       if (!token) {
         try {
           await checkDbHealth();
@@ -627,6 +633,7 @@ export const AppProvider = ({ children }) => {
     } catch {
       // ignore offline logout errors
     }
+    setApiAuthToken('');
     setAuthToken('');
     setActiveUser(null);
     setTickets([]);
@@ -779,6 +786,7 @@ export const AppProvider = ({ children }) => {
 
     const res = await loginUserApi({ identifier, password });
     if (res && res.token && res.user) {
+      setApiAuthToken(res.token);
       setAuthToken(res.token);
       safeSetItem('app_auth_token', res.token);
       setActiveUser(res.user);
@@ -801,6 +809,7 @@ export const AppProvider = ({ children }) => {
   const register = async (userData) => {
     const res = await registerUserApi(userData);
     if (res && res.token && res.user) {
+      setApiAuthToken(res.token);
       setAuthToken(res.token);
       safeSetItem('app_auth_token', res.token);
       setActiveUser(res.user);

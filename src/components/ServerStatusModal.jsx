@@ -76,7 +76,7 @@ export default function ServerStatusModal({ isOpen, onClose }) {
       // Check for actively running tunnel (authenticated directors only)
       const token = (() => { try { return localStorage.getItem('app_auth_token') || ''; } catch { return ''; } })();
       if (token) {
-        fetch('/api/tunnel-status', { headers: { Authorization: `Bearer ${token}` } })
+        fetch('/api/tunnel-status', { credentials: 'same-origin', headers: { 'X-Session-Token': token } })
           .then(r => (r.ok ? r.json() : null))
           .then(data => {
             if (data && data.active && data.url) {

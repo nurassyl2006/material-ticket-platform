@@ -42,30 +42,36 @@ app.use((req, res, next) => {
 });
 
 // -------------------------------------------------------------
-// Strict CORS Configuration (no arbitrary origin reflection)
+// Strict CORS Configuration (same-origin + official school domains)
 // -------------------------------------------------------------
-const EXPLICIT_ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
-  .split(',')
-  .map(s => s.trim())
-  .filter(Boolean);
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://support.ardingly.edu.kz',
+  'https://ardingly.service.kz',
+  'http://10.1.13.50'
+];
+const EXPLICIT_ALLOWED_ORIGINS = Array.from(new Set([
+  ...DEFAULT_ALLOWED_ORIGINS,
+  ...(process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)
+]));
 
-app.use(cors({
-  origin(origin, callback) {
-    // Allow same-origin / server-to-server / curl requests without Origin header
-    if (!origin) return callback(null, true);
-    if (EXPLICIT_ALLOWED_ORIGINS.includes(origin)) {
-      return callback(null, true);
-    }
-    // Allow localhost dev origins when not in production
-    if (!IS_PROD && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
-      return callback(null, true);
-    }
-    return callback(null, false);
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'Accept']
-}));
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+  const isSameOrigin = Boolean(origin && host && (origin === `https://${host}` || origin === `http://${host}`));
+  const isAllowed = !origin || isSameOrigin || EXPLICIT_ALLOWED_ORIGINS.includes(origin) || (!IS_PROD && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin));
+
+  if (origin && isAllowed) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Session-Token, Accept');
+  }
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(isAllowed ? 204 : 403);
+  }
+  next();
+});
 
 // Default conservative body size limit (larger 15MB parser attached only to photo upload endpoints)
 const defaultJsonParser = express.json({ limit: '1mb' });
@@ -239,12 +245,25 @@ function formatUser(row) {
   return safeUser;
 }
 
-// Authenticate session from Bearer token (tokens are stored SHA-256 hashed in DB)
-function authenticateSession(req) {
+// Extract session token from X-Session-Token (preferred, avoids collision with reverse-proxy HTTP Basic Auth)
+// or Authorization: Bearer <token> fallback
+function extractSessionToken(req) {
+  const customHeader = req.headers['x-session-token'];
+  if (typeof customHeader === 'string' && customHeader.trim().length >= 32) {
+    return customHeader.trim();
+  }
   const authHeader = req.headers.authorization;
-  if (!authHeader || typeof authHeader !== 'string') return null;
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-  if (!token || token.length < 32) return null;
+  if (typeof authHeader === 'string' && /^Bearer\s+/i.test(authHeader)) {
+    const bearer = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (bearer.length >= 32) return bearer;
+  }
+  return '';
+}
+
+// Authenticate session from X-Session-Token or Bearer token (stored SHA-256 hashed in DB)
+function authenticateSession(req) {
+  const token = extractSessionToken(req);
+  if (!token) return null;
 
   const now = new Date().toISOString();
   const tokenHash = hashSessionToken(token);
@@ -630,13 +649,10 @@ app.post('/api/auth/change-password', authLimiter, (req, res) => {
 // POST /api/auth/logout
 app.post('/api/auth/logout', (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (authHeader) {
-      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-      if (token) {
-        const tokenHash = hashSessionToken(token);
-        db.prepare('DELETE FROM sessions WHERE token = ? OR token = ?').run(tokenHash, token);
-      }
+    const token = extractSessionToken(req);
+    if (token) {
+      const tokenHash = hashSessionToken(token);
+      db.prepare('DELETE FROM sessions WHERE token = ? OR token = ?').run(tokenHash, token);
     }
     res.json({ success: true, message: 'Logged out successfully' });
   } catch (error) {

@@ -48,6 +48,21 @@ export function setCustomApiServerUrl(url) {
   } catch {}
 }
 
+let memoryAuthToken = '';
+
+export function setApiAuthToken(token) {
+  memoryAuthToken = typeof token === 'string' ? token.trim() : '';
+}
+
+export function getApiAuthToken() {
+  if (memoryAuthToken) return memoryAuthToken;
+  try {
+    return localStorage.getItem('app_auth_token') || '';
+  } catch {
+    return '';
+  }
+}
+
 async function request(endpoint, options = {}) {
   const controller = new AbortController();
   const timeoutMs = options.timeoutMs || 8000;
@@ -60,12 +75,11 @@ async function request(endpoint, options = {}) {
     'Accept': 'application/json'
   };
 
-  let token = '';
-  try {
-    token = localStorage.getItem('app_auth_token') || '';
-  } catch {}
+  // Send session token in X-Session-Token instead of Authorization so reverse-proxy
+  // HTTP Basic Auth credentials are preserved automatically by the browser!
+  const token = getApiAuthToken();
   if (token) {
-    defaultHeaders['Authorization'] = `Bearer ${token}`;
+    defaultHeaders['X-Session-Token'] = token;
   }
 
   if (options.body && typeof options.body === 'string') {
@@ -74,6 +88,7 @@ async function request(endpoint, options = {}) {
 
   try {
     const res = await fetch(url, {
+      credentials: 'same-origin',
       ...options,
       signal: controller.signal,
       headers: {
@@ -105,6 +120,7 @@ async function request(endpoint, options = {}) {
       try {
         const localUrl = `/api${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
         const localRes = await fetch(localUrl, {
+          credentials: 'same-origin',
           ...options,
           headers: {
             ...defaultHeaders,
