@@ -301,11 +301,11 @@ export const DEFAULT_ROLES = {
  */
 export function getRoleDefinition(roleKey, customRoles = {}) {
   const merged = { ...DEFAULT_ROLES, ...customRoles };
-  const normalizedKey = roleKey === 'admin' ? 'director'
-    : (roleKey === 'workerA' || roleKey === 'workerB' ? 'storage_manager'
-      : (roleKey === 'head_it' ? 'it_head'
-        : (roleKey === 'security' ? 'security_head'
-          : roleKey)));
+  const normalizedKey = roleKey === 'admin' ? 'director' 
+    : (roleKey === 'workerA' || roleKey === 'workerB' ? 'storage_manager' 
+    : (roleKey === 'head_it' ? 'it_head' 
+    : (roleKey === 'security' ? 'security_head' 
+    : roleKey)));
   return merged[normalizedKey] || merged[roleKey] || {
     key: roleKey,
     label: roleKey,
@@ -346,8 +346,8 @@ export function canRoleAccessDailyDigest(roleKey, customRoles = {}) {
  */
 export function canRoleAccessStorage(roleKey, customRoles = {}) {
   if ([
-    'director', 'admin', 'observer', 'finance', 'accountant', 'head_engineer',
-    'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager',
+    'director', 'admin', 'observer', 'finance', 'accountant', 'head_engineer', 
+    'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager', 
     'it_head', 'cleaning_head'
   ].includes(roleKey)) return true;
   const def = getRoleDefinition(roleKey, customRoles);
@@ -369,7 +369,7 @@ export function canRoleManageStock(roleKey, customRoles = {}) {
  */
 export function getRoleAllowedCategories(roleKey, customRoles = {}, allCategories = []) {
   if ([
-    'director', 'admin', 'observer', 'storage_manager', 'workerA', 'workerB',
+    'director', 'admin', 'observer', 'storage_manager', 'workerA', 'workerB', 
     'finance', 'accountant', 'head_engineer', 'it_head', 'facilities_manager'
   ].includes(roleKey)) {
     return allCategories.map(c => c.id || c.key);
@@ -389,7 +389,7 @@ export function getRoleAllowedCategories(roleKey, customRoles = {}, allCategorie
  */
 export function isCategoryAllowedForRole(categoryId, roleKey, customRoles = {}, allCategories = []) {
   if ([
-    'director', 'admin', 'observer', 'storage_manager', 'workerA', 'workerB',
+    'director', 'admin', 'observer', 'storage_manager', 'workerA', 'workerB', 
     'finance', 'accountant', 'head_engineer', 'it_head', 'facilities_manager'
   ].includes(roleKey)) {
     return true;

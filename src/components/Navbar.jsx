@@ -1,19 +1,19 @@
 import React, { useState } from 'react';
 import { useApp } from '../AppContext';
-import {
-  Globe,
-  UserCheck,
-  Package,
-  ClipboardList,
-  LayoutDashboard,
-  User,
-  Plus,
-  RotateCcw,
-  LogOut,
-  Bell,
-  Database,
-  Users,
-  UserPlus,
+import { 
+  Globe, 
+  UserCheck, 
+  Package, 
+  ClipboardList, 
+  LayoutDashboard, 
+  User, 
+  Plus, 
+  RotateCcw, 
+  LogOut, 
+  Bell, 
+  Database, 
+  Users, 
+  UserPlus, 
   Compass,
   LogIn,
   ShieldAlert,
@@ -30,28 +30,28 @@ import { HelpGuideModal } from './HelpGuideModal';
 import { Link } from '../router';
 import { getStaffManagementScope } from '../roleConfig';
 
-export const Navbar = ({
-  activeTab,
-  setActiveTab,
-  onOpenProfile,
-  onOpenNewTicket,
+export const Navbar = ({ 
+  activeTab, 
+  setActiveTab, 
+  onOpenProfile, 
+  onOpenNewTicket, 
   onSelectTicket,
   onOpenLogin,
   onOpenRegister,
   onOpenServerModal
 }) => {
-  const {
-    lang,
-    setLang,
-    role,
-    setRole,
-    t,
-    currentUser,
-    resetDemoData,
-    logout,
-    unreadCount,
-    cloudStatus,
-    syncWithCloud,
+  const { 
+    lang, 
+    setLang, 
+    role, 
+    setRole, 
+    t, 
+    currentUser, 
+    resetDemoData, 
+    logout, 
+    unreadCount, 
+    cloudStatus, 
+    syncWithCloud, 
     isAuthenticated,
     theme,
     toggleTheme,
@@ -329,8 +329,8 @@ export const Navbar = ({
                     {activeTab === 'weekly-report'
                       ? (t.nav?.weeklyReport || 'Weekly Report')
                       : activeTab === 'monthly-report'
-                        ? (t.nav?.monthlyReport || 'Monthly Report')
-                        : (t.nav?.reports || t.nav?.dailyDigest || 'Reports')}
+                      ? (t.nav?.monthlyReport || 'Monthly Report')
+                      : (t.nav?.reports || t.nav?.dailyDigest || 'Reports')}
                   </span>
                   <ChevronDown size={12} style={{ opacity: 0.7, transform: isReportsDropdownOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
                 </Link>
@@ -685,8 +685,8 @@ export const Navbar = ({
                   cloudStatus === 'syncing'
                     ? 'Syncing with SQLite database...'
                     : cloudStatus === 'offline'
-                      ? 'Offline mode (click to configure remote server)'
-                      : 'Connected to SQLite database (click for diagnostics)'
+                    ? 'Offline mode (click to configure remote server)'
+                    : 'Connected to SQLite database (click for diagnostics)'
                 }
                 style={{
                   display: 'inline-flex',

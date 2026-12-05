@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../AppContext';
-import {
-  CheckCircle2,
-  ShoppingBag,
-  User,
-  Building,
-  Laptop,
-  Sparkles,
-  Truck,
-  X,
-  PhoneCall,
+import { 
+  CheckCircle2, 
+  ShoppingBag, 
+  User, 
+  Building, 
+  Laptop, 
+  Sparkles, 
+  Truck, 
+  X, 
+  PhoneCall, 
   MessageSquare,
   Wrench,
   Camera,
@@ -32,18 +32,18 @@ import { ImageViewerModal } from './ImageViewerModal';
 import { compressImageFile } from '../utils/imageCompressor';
 
 export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
-  const {
-    t,
+  const { 
+    t, 
     role,
-    currentUser,
+    currentUser, 
     usersList,
     updateTicket,
     deleteTicketSilently,
-    issueTicketFromStock,
-    markTicketToPurchase,
-    startTicketWork,
-    completeTicketDelivery,
-    updateFacilitiesMove,
+    issueTicketFromStock, 
+    markTicketToPurchase, 
+    startTicketWork, 
+    completeTicketDelivery, 
+    updateFacilitiesMove, 
     addPhotosToTicket,
     inventory,
     lang,
@@ -114,7 +114,7 @@ export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
       }
     } finally {
       if (inputEl) {
-        try { inputEl.value = ''; } catch { }
+        try { inputEl.value = ''; } catch {}
       }
     }
   };
@@ -382,8 +382,8 @@ export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
         {completionPhotos.length > 0 && (
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
             {completionPhotos.map((src, idx) => (
-              <div
-                key={idx}
+              <div 
+                key={idx} 
                 className="ticket-photo-thumb ticket-photo-thumb-completion"
                 style={{ position: 'relative', width: '64px', height: '64px', minWidth: '64px', minHeight: '64px' }}
                 onClick={() => setViewerState({
@@ -395,9 +395,9 @@ export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
                 })}
               >
                 <img src={src} alt={`cp-${idx}`} />
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); removeCompletionPhoto(idx); }}
+                <button 
+                  type="button" 
+                  onClick={(e) => { e.stopPropagation(); removeCompletionPhoto(idx); }} 
                   style={{ position: 'absolute', top: '3px', right: '3px', background: 'rgba(15,23,42,0.85)', border: 'none', borderRadius: '50%', width: '20px', height: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0, zIndex: 3 }}
                   title="Remove"
                 >
@@ -884,8 +884,8 @@ export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
               👁️ {lang === 'ru'
                 ? 'Режим просмотра (Наблюдатель): вы видите все детали заявки, но изменение и закрытие недоступны.'
                 : lang === 'kk'
-                  ? 'Тек көру режимі (Бақылаушы): өтінімнің барлық деректері көрінеді, бірақ өзгерту қолжетімсіз.'
-                  : 'Read-Only Observer Mode: You can inspect all ticket details, photos, and notes, but cannot modify or close this ticket.'}
+                ? 'Тек көру режимі (Бақылаушы): өтінімнің барлық деректері көрінеді, бірақ өзгерту қолжетімсіз.'
+                : 'Read-Only Observer Mode: You can inspect all ticket details, photos, and notes, but cannot modify or close this ticket.'}
             </div>
             <button type="button" onClick={onClose} className="fluent-btn-secondary" style={{ height: '34px', borderRadius: '8px' }}>
               {t.common.close || 'Close'}
@@ -1097,8 +1097,8 @@ export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
                 >
                   {storageActionType === 'stock'
                     ? (ticket.isReturnable
-                      ? (lang === 'ru' ? '⏱️ Выдать на урок' : '⏱️ Issue on Loan')
-                      : (lang === 'ru' ? '✓ Выдать со склада' : '✓ Issue from Stock'))
+                        ? (lang === 'ru' ? '⏱️ Выдать на урок' : '⏱️ Issue on Loan')
+                        : (lang === 'ru' ? '✓ Выдать со склада' : '✓ Issue from Stock'))
                     : (lang === 'ru' ? '🛒 Отправить в закуп' : '🛒 Confirm Purchase Order')}
                 </button>
               </div>
@@ -1113,7 +1113,7 @@ export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
               <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--primary)', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Truck size={15} /> {lang === 'ru' ? 'Детали перемещения / работ' : 'Relocation & Setup Details'}
               </div>
-
+              
               <div className="modal-grid-2col" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
                 <div>
                   <label style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '3px', fontWeight: '600' }}>{t.tickets.fromRoom}</label>
@@ -1335,84 +1335,84 @@ export const DepartmentActionModal = ({ ticket, isOpen, onClose }) => {
 
         {/* ── COLLAPSIBLE RE-ROUTE / TRANSFER TICKET ────────────────────────── */}
         {!isObserverReadOnly && (
-          <div style={{ marginTop: '18px', paddingTop: '12px', borderTop: '1px solid var(--border-color)' }}>
-            <button
-              type="button"
-              onClick={() => setShowTransferList(prev => !prev)}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--text-muted)',
-                fontSize: '12px',
-                fontWeight: '600',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                width: '100%',
-                padding: '4px 0'
-              }}
-            >
-              <span>🔄 {lang === 'ru' ? 'Не ваш профиль? Перенаправить в другую службу' : 'Wrong department? Transfer ticket to another team'}</span>
-              {showTransferList ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-            </button>
+        <div style={{ marginTop: '18px', paddingTop: '12px', borderTop: '1px solid var(--border-color)' }}>
+          <button
+            type="button"
+            onClick={() => setShowTransferList(prev => !prev)}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--text-muted)',
+              fontSize: '12px',
+              fontWeight: '600',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              width: '100%',
+              padding: '4px 0'
+            }}
+          >
+            <span>🔄 {lang === 'ru' ? 'Не ваш профиль? Перенаправить в другую службу' : 'Wrong department? Transfer ticket to another team'}</span>
+            {showTransferList ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          </button>
 
-            {transferSuccess && (
-              <div style={{ marginTop: '8px', background: 'rgba(16, 185, 129, 0.12)', color: 'var(--success)', padding: '10px 14px', borderRadius: '10px', fontSize: '13px', fontWeight: '700', textAlign: 'center' }}>
-                ✓ {lang === 'ru' ? 'Заявка перенаправлена в другую службу!' : 'Ticket transferred!'}
-              </div>
-            )}
+          {transferSuccess && (
+            <div style={{ marginTop: '8px', background: 'rgba(16, 185, 129, 0.12)', color: 'var(--success)', padding: '10px 14px', borderRadius: '10px', fontSize: '13px', fontWeight: '700', textAlign: 'center' }}>
+              ✓ {lang === 'ru' ? 'Заявка перенаправлена в другую службу!' : 'Ticket transferred!'}
+            </div>
+          )}
 
-            {showTransferList && !transferSuccess && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: '8px', marginTop: '10px' }}>
-                {Object.values(DEPARTMENTS).map(fac => {
-                  if (fac.id === targetDept) return null;
-                  const facLabel = fac.translations?.[lang] || fac.name;
-                  return (
-                    <button
-                      key={fac.id}
-                      type="button"
-                      onClick={() => {
-                        const transferNote = `[Transferred to ${facLabel} by ${currentUser.name || 'Staff'}]: ${notes || 'Transferred for specialized resolution.'}`;
-                        updateTicket(ticket.id, {
-                          department: fac.id,
-                          status: 'pending',
-                          assignedWorker: null,
-                          assignedRole: null,
-                          notes: transferNote
-                        });
-                        setTransferSuccess(true);
-                        setTimeout(() => {
-                          setTransferSuccess(false);
-                          onClose();
-                        }, 900);
-                      }}
-                      style={{
-                        background: 'var(--bg-subtle)',
-                        border: '1px solid var(--border-color)',
-                        borderRadius: '8px',
-                        padding: '8px 10px',
-                        fontSize: '11px',
-                        fontWeight: '600',
-                        color: 'var(--text-main)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      <span style={{ fontSize: '15px' }}>{fac.emoji}</span>
-                      <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {facLabel}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          {showTransferList && !transferSuccess && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: '8px', marginTop: '10px' }}>
+              {Object.values(DEPARTMENTS).map(fac => {
+                if (fac.id === targetDept) return null;
+                const facLabel = fac.translations?.[lang] || fac.name;
+                return (
+                  <button
+                    key={fac.id}
+                    type="button"
+                    onClick={() => {
+                      const transferNote = `[Transferred to ${facLabel} by ${currentUser.name || 'Staff'}]: ${notes || 'Transferred for specialized resolution.'}`;
+                      updateTicket(ticket.id, {
+                        department: fac.id,
+                        status: 'pending',
+                        assignedWorker: null,
+                        assignedRole: null,
+                        notes: transferNote
+                      });
+                      setTransferSuccess(true);
+                      setTimeout(() => {
+                        setTransferSuccess(false);
+                        onClose();
+                      }, 900);
+                    }}
+                    style={{
+                      background: 'var(--bg-subtle)',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: '8px',
+                      padding: '8px 10px',
+                      fontSize: '11px',
+                      fontWeight: '600',
+                      color: 'var(--text-main)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <span style={{ fontSize: '15px' }}>{fac.emoji}</span>
+                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {facLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
         )}
 
         {/* Decline Ticket Modal */}

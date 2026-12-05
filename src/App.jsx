@@ -123,9 +123,9 @@ function MainApp() {
 
   return (
     <div style={{ minHeight: '100vh', paddingBottom: '70px' }}>
-      <Navbar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
+      <Navbar 
+        activeTab={activeTab} 
+        setActiveTab={setActiveTab} 
         onOpenProfile={handleOpenProfile}
         onOpenNewTicket={() => handleOpenNewTicket('engineering')}
         onSelectTicket={handleSelectTicketFromNotification}
@@ -171,11 +171,11 @@ function MainApp() {
                       ? (lang === 'ru' ? 'Режим «Родитель»' : lang === 'kk' ? '«Ата-ана» режимі' : 'Parent Mode')
                       : (lang === 'ru' ? 'Режим «Гость / Посетитель»' : lang === 'kk' ? '«Қонақ / Келуші» режимі' : 'Visitor Mode')}
                   </span>
-                  <span style={{
-                    fontSize: '11px',
-                    background: 'var(--bg-subtle)',
+                  <span style={{ 
+                    fontSize: '11px', 
+                    background: 'var(--bg-subtle)', 
                     border: '1px solid var(--border-color)',
-                    padding: '2px 8px',
+                    padding: '2px 8px', 
                     borderRadius: '999px',
                     color: 'var(--text-muted)',
                     fontWeight: '500'
@@ -198,7 +198,7 @@ function MainApp() {
                 className="fluent-btn-secondary"
                 style={{ height: '32px', padding: '0 12px', fontSize: '12px' }}
               >
-                {role === 'parent'
+                {role === 'parent' 
                   ? (lang === 'ru' ? 'Режим Гостя' : lang === 'kk' ? 'Қонақ режимі' : 'Switch to Guest')
                   : (lang === 'ru' ? 'Режим Родителя' : lang === 'kk' ? 'Ата-ана режимі' : 'Switch to Parent')}
               </button>
@@ -224,16 +224,16 @@ function MainApp() {
           </div>
         </div>
       )}
-
+      
       <main style={{ maxWidth: '1280px', margin: '0 auto', padding: '0 16px' }}>
         {activeTab === 'dashboard' && (
-          <Dashboard
-            setActiveTab={setActiveTab}
+          <Dashboard 
+            setActiveTab={setActiveTab} 
             onOpenNewTicket={handleOpenNewTicket}
           />
         )}
         {activeTab === 'tickets' && (
-          <TicketList
+          <TicketList 
             onOpenNewTicket={handleOpenNewTicket}
             initialSearchTerm={targetTicketId || route.params.id || route.params.search || ''}
           />
@@ -246,11 +246,11 @@ function MainApp() {
                 {lang === 'ru' ? 'Доступ только для сотрудников' : lang === 'kk' ? 'Тек қызметкерлер үшін қолжетімді' : 'Staff Verification Required'}
               </h3>
               <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '20px', lineHeight: 1.5 }}>
-                {lang === 'ru'
+                {lang === 'ru' 
                   ? 'Складской учет и каталог доступны для завскладом, инженеров и администрации. Войдите со своей учетной записью.'
                   : lang === 'kk'
-                    ? 'Қойма есебі мен каталогы қойма меңгерушісіне, инженерлерге және әкімшілікке қолжетімді. Тіркелгіңізбен кіріңіз.'
-                    : 'Warehouse inventory catalog is restricted to Storage Manager, Engineers, and School Leadership. Please sign in to access.'}
+                  ? 'Қойма есебі мен каталогы қойма меңгерушісіне, инженерлерге және әкімшілікке қолжетімді. Тіркелгіңізбен кіріңіз.'
+                  : 'Warehouse inventory catalog is restricted to Storage Manager, Engineers, and School Leadership. Please sign in to access.'}
               </p>
               <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
                 <button
@@ -286,8 +286,8 @@ function MainApp() {
                 {lang === 'ru'
                   ? 'Управление пользователями и распределение ролей доступно только дирекции школы.'
                   : lang === 'kk'
-                    ? 'Пайдаланушылар мен рөлдерді тағайындау тек мектеп дирекциясына қолжетімді.'
-                    : 'Staff and user role administration is reserved for the School Directorate.'}
+                  ? 'Пайдаланушылар мен рөлдерді тағайындау тек мектеп дирекциясына қолжетімді.'
+                  : 'Staff and user role administration is reserved for the School Directorate.'}
               </p>
               <button
                 onClick={handleOpenLogin}
@@ -301,12 +301,12 @@ function MainApp() {
         )}
         {(['daily-digest', 'dailyDigest', 'weekly-report', 'monthly-report', 'reports'].includes(activeTab)) && (
           (canAccessDailyDigest ? canAccessDailyDigest() : (['director', 'admin', 'observer', 'engineer', 'head_engineer', 'storage_manager', 'stationary_manager', 'workerA', 'workerB', 'facilities_manager', 'finance', 'accountant', 'cleaning_head', 'cleaning', 'it_support'].includes(role))) ? (
-            <DirectorDailyDigest
-              onOpenNewTicket={handleOpenNewTicket}
+            <DirectorDailyDigest 
+              onOpenNewTicket={handleOpenNewTicket} 
               currentPath={route.path}
               initialPeriod={
                 activeTab === 'weekly-report' || route.path.includes('weekly') ? 'weekly'
-                  : (activeTab === 'monthly-report' || route.path.includes('monthly') ? 'monthly' : 'daily')
+                : (activeTab === 'monthly-report' || route.path.includes('monthly') ? 'monthly' : 'daily')
               }
             />
           ) : (
@@ -319,8 +319,8 @@ function MainApp() {
                 {lang === 'ru'
                   ? 'Оперативные ежедневные, еженедельные и ежемесячные отчеты по заявкам доступны руководству школы, главному инженеру, зав. клинингом, завскладу, IT отделу и финансовой службе.'
                   : lang === 'kk'
-                    ? 'Өтінімдер бойынша күнделікті, апталық және айлық операциялық есептер мектеп басшылығына, бас инженерге, тазалық жетекшісіне, қойма меңгерушісіне, IT және қаржы бөлімдеріне қолжетімді.'
-                    : 'Operational daily, weekly, and monthly ticket performance reports are accessible to School Directorate, Head of Engineering, Head of Cleaning, Storage Manager, Head of IT, Facilities, and Finance.'}
+                  ? 'Өтінімдер бойынша күнделікті, апталық және айлық операциялық есептер мектеп басшылығына, бас инженерге, тазалық жетекшісіне, қойма меңгерушісіне, IT және қаржы бөлімдеріне қолжетімді.'
+                  : 'Operational daily, weekly, and monthly ticket performance reports are accessible to School Directorate, Head of Engineering, Head of Cleaning, Storage Manager, Head of IT, Facilities, and Finance.'}
               </p>
               <button
                 onClick={handleOpenLogin}
@@ -334,20 +334,20 @@ function MainApp() {
         )}
       </main>
 
-      <TicketModal
-        isOpen={isNewTicketOpen}
-        onClose={() => setIsNewTicketOpen(false)}
+      <TicketModal 
+        isOpen={isNewTicketOpen} 
+        onClose={() => setIsNewTicketOpen(false)} 
         initialDepartment={newTicketDept}
         initialItem={newTicketInitialItem}
       />
 
-      <UserProfileModal
-        isOpen={isProfileOpen}
-        onClose={handleCloseProfile}
+      <UserProfileModal 
+        isOpen={isProfileOpen} 
+        onClose={handleCloseProfile} 
       />
 
       {/* Authentication Modal */}
-      <AuthModal
+      <AuthModal 
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         initialMode={authModalMode}
