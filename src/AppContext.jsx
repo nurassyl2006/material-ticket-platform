@@ -467,10 +467,7 @@ export const AppProvider = ({ children }) => {
           setUsersList(usersResult.value.list);
         }
         if (usersResult.value.map) {
-          setUsers(prev => ({
-            ...prev,
-            ...usersResult.value.map
-          }));
+          setUsers(usersResult.value.map);
         }
         // Keep active logged-in user synchronized if role/details were updated in DB
         setActiveUser(currentAct => {
@@ -841,6 +838,16 @@ export const AppProvider = ({ children }) => {
 
   const deleteUser = async (userId) => {
     const res = await deleteUserFromDb(userId);
+    setUsersList(prev => prev.filter(u => u.id !== userId && u.roleKey !== userId));
+    setUsers(prev => {
+      const next = { ...prev };
+      for (const k of Object.keys(next)) {
+        if (k === userId || next[k]?.id === userId || next[k]?.roleKey === userId) {
+          delete next[k];
+        }
+      }
+      return next;
+    });
     await syncWithDb();
     return res;
   };

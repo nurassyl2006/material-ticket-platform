@@ -6,7 +6,7 @@ import crypto from 'crypto';
 import http from 'http';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import db, { resetDatabase, hashPassword, verifyPassword, hashSessionToken } from './db.js';
+import db, { resetDatabase, hashPassword, verifyPassword, hashSessionToken, recordDeletedUser, unmarkDeletedUser } from './db.js';
 import { resolveDepartment } from '../src/departments.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -475,6 +475,8 @@ app.post('/api/auth/register', authLimiter, (req, res) => {
       INSERT INTO users (roleKey, id, name, role, department, email, phone, avatar, passwordHash, salt, createdAt, updatedAt)
       VALUES (?, ?, ?, ?, ?, ?, '', '', ?, ?, ?, ?)
     `).run(roleKey, id, cleanName, defaultRole, clampStr(department, 100) || 'General Staff', cleanEmail, hash, salt, now, now);
+
+    unmarkDeletedUser([cleanEmail, id, roleKey]);
 
     // Auto-login session (store SHA-256 hash of token in DB)
     const token = crypto.randomBytes(32).toString('hex');
@@ -1704,6 +1706,8 @@ app.post('/api/users', (req, res) => {
       VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?)
     `).run(roleKey, id, cleanName, role, clampStr(department, 100), cleanEmail, clampStr(phone, 40), hash, salt, now, now);
 
+    unmarkDeletedUser([cleanEmail, id, roleKey]);
+
     const created = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
     res.status(201).json(formatUser(created));
   } catch (error) {
@@ -1826,6 +1830,7 @@ app.delete('/api/users/:id', (req, res) => {
 
     db.prepare('DELETE FROM sessions WHERE roleKey = ? OR roleKey = ?').run(user.roleKey, user.id);
     db.prepare('DELETE FROM users WHERE id = ? OR roleKey = ?').run(user.id, user.roleKey);
+    recordDeletedUser(user);
 
     res.json({ success: true, id: user.id });
   } catch (error) {

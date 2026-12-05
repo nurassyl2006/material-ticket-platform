@@ -860,72 +860,85 @@ export const FULL_STAFF_ROSTER = [
     phone: "",
     avatar: "",
     password: "teacher123"
-  },
-
-  // --- Previously Registered Old Accounts ---
-  {
-    roleKey: "usr-1791881054750-615",
-    id: "usr-1791881054750-615",
-    name: "Teacher One",
-    role: "teacher",
-    department: "STEM",
-    email: "teacher1",
-    phone: "",
-    avatar: "",
-    password: "teacher123"
-  },
-  {
-    roleKey: "usr-1791947555566-199",
-    id: "usr-1791947555566-199",
-    name: "Director Test",
-    role: "teacher",
-    department: "Directorate",
-    email: "director@school.edu",
-    phone: "",
-    avatar: "",
-    password: "school123"
-  },
-  {
-    roleKey: "usr-1792031697971-923",
-    id: "usr-1792031697971-923",
-    name: "Teacher Two",
-    role: "teacher",
-    department: "IT",
-    email: "teacher2",
-    phone: "",
-    avatar: "",
-    password: "teacher123"
-  },
-  {
-    roleKey: "usr-1792031905699-24",
-    id: "usr-1792031905699-24",
-    name: "Teacher Three",
-    role: "teacher",
-    department: "STEM",
-    email: "teacher3@school.edu",
-    phone: "",
-    avatar: "",
-    password: "teacher123"
-  },
-  {
-    roleKey: "usr-1792151977170-319",
-    id: "usr-1792151977170-319",
-    name: "Director Admin",
-    role: "teacher",
-    department: "Management",
-    email: "director4@school.edu",
-    phone: "",
-    avatar: "",
-    password: "school123"
   }
 ];
 
-// Synchronize complete staff roster into SQLite database without destroying existing custom data
+const DELETED_USERS_SETTING_KEY = 'deleted_user_keys';
+const ROSTER_SEEDED_SETTING_KEY = 'staff_roster_seeded';
+
+export function getDeletedUserKeys() {
+  try {
+    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(DELETED_USERS_SETTING_KEY);
+    if (!row || !row.value) return new Set();
+    const parsed = JSON.parse(row.value);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.map(k => String(k || '').trim().toLowerCase()).filter(Boolean));
+  } catch {
+    return new Set();
+  }
+}
+
+export function recordDeletedUser(user) {
+  if (!user || typeof user !== 'object') return;
+  try {
+    const set = getDeletedUserKeys();
+    const candidates = [user.id, user.roleKey, user.email];
+    for (const c of candidates) {
+      const normalized = String(c || '').trim().toLowerCase();
+      if (normalized) set.add(normalized);
+    }
+    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(
+      DELETED_USERS_SETTING_KEY,
+      JSON.stringify(Array.from(set))
+    );
+  } catch (err) {
+    console.error('Failed to record deleted user tombstone:', err.message);
+  }
+}
+
+export function unmarkDeletedUser(identifiers = []) {
+  try {
+    const set = getDeletedUserKeys();
+    if (set.size === 0) return;
+    let changed = false;
+    for (const item of identifiers) {
+      const normalized = String(item || '').trim().toLowerCase();
+      if (normalized && set.delete(normalized)) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(
+        DELETED_USERS_SETTING_KEY,
+        JSON.stringify(Array.from(set))
+      );
+    }
+  } catch (err) {
+    console.error('Failed to clear deleted user tombstone:', err.message);
+  }
+}
+
+function isUserTombstoned(staff, deletedKeys) {
+  if (!staff || !deletedKeys || deletedKeys.size === 0) return false;
+  const keys = [staff.id, staff.roleKey, staff.email]
+    .map(k => String(k || '').trim().toLowerCase())
+    .filter(Boolean);
+  return keys.some(k => deletedKeys.has(k));
+}
+
+// Synchronize initial staff roster into SQLite database without resurrecting deleted accounts
 export function syncFullStaffRoster() {
   const now = new Date().toISOString();
 
-  // Note: Never delete registered user accounts on startup
-  
+  const alreadySeeded =
+    db.prepare('SELECT value FROM settings WHERE key = ?').get(ROSTER_SEEDED_SETTING_KEY)?.value === '1';
+  const existingUserCount = db.prepare('SELECT COUNT(*) as count FROM users').get().count;
+  const deletedKeys = getDeletedUserKeys();
+
+  // Only insert missing default roster entries on a brand-new empty database.
+  // Once initialized, deleted accounts must NEVER be re-inserted on server restarts.
+  const shouldSeedMissingRoster = !alreadySeeded && existingUserCount === 0;
+
   const insertUser = db.prepare(`
     INSERT INTO users (roleKey, id, name, role, department, email, phone, avatar, passwordHash, salt, createdAt, updatedAt)
     VALUES (@roleKey, @id, @name, @role, @department, @email, @phone, @avatar, @passwordHash, @salt, @createdAt, @updatedAt)
@@ -948,6 +961,9 @@ export function syncFullStaffRoster() {
       const rawPassword = staff.password || DEFAULT_PASSWORDS[staff.role] || 'school123';
 
       if (!existing) {
+        if (!shouldSeedMissingRoster || isUserTombstoned(staff, deletedKeys)) {
+          continue;
+        }
         let salt = staff.salt;
         let hash = staff.passwordHash;
         if (!salt || !hash) {
@@ -970,48 +986,22 @@ export function syncFullStaffRoster() {
           updatedAt: now
         });
       } else {
-        // Upgrade legacy generic placeholders to real personnel
-        if (existing.id === 'usr-dir1' && (existing.name === 'Director' || existing.email === 'director@school.edu')) {
-          db.prepare(`
-            UPDATE users 
-            SET name = 'Balkan Kassimov', email = 'b.kassimov@ardingly.edu.kz', department = 'School Operations & Directorate', updatedAt = ?
-            WHERE id = 'usr-dir1'
-          `).run(now);
-        }
-        if (existing.id === 'usr-fm1' || existing.id === 'usr-1791719241425-94' || existing.email === 'maratov2.2006@gmail.com' || existing.email === 'n.maratov@ardingly.edu.kz') {
-          db.prepare(`
-            UPDATE users 
-            SET role = 'director', department = 'School Operations & Directorate', updatedAt = ?
-            WHERE id = ?
-          `).run(now, existing.id);
-        }
-        if (existing.id === 'usr-eng1') {
-          db.prepare(`
-            UPDATE users 
-            SET name = 'Василий (Head of Engineering)', role = 'engineer', department = 'Engineering, Electrical & HVAC Utilities', email = 'engineer@school.edu', updatedAt = ?
-            WHERE id = 'usr-eng1'
-          `).run(now);
-        }
-        if (existing.id === 'usr-cl-head' || existing.email === 'cleaning.head@school.edu') {
-          db.prepare(`
-            UPDATE users 
-            SET name = 'Акилова Айнур (Head of Cleaning)', role = 'cleaning_head', roleKey = 'cleaning_head', department = 'Campus Hygiene & Sanitization', email = 'cleaning.head@school.edu', updatedAt = ?
-            WHERE id = ?
-          `).run(now, existing.id);
-        }
-        if (existing.id === 'usr-cl1') {
-          db.prepare(`
-            UPDATE users 
-            SET name = 'Cleaner 1', email = 'cleaning1', role = 'cleaning', department = 'Campus Hygiene & Sanitization', updatedAt = ?
-            WHERE id = 'usr-cl1'
-          `).run(now);
-        }
-        if (existing.id === 'usr-1792032287377-880') {
-          db.prepare(`
-            UPDATE users 
-            SET name = 'Worker A', role = 'storage_manager', department = 'Warehouse & Supplies Management', email = 'workera', updatedAt = ?
-            WHERE id = 'usr-1792032287377-880'
-          `).run(now);
+        // One-time legacy placeholder migration (runs only before staff_roster_seeded is set)
+        if (!alreadySeeded) {
+          if (existing.id === 'usr-dir1' && (existing.name === 'Director' || existing.email === 'director@school.edu')) {
+            db.prepare(`
+              UPDATE users 
+              SET name = 'Balkan Kassimov', email = 'b.kassimov@ardingly.edu.kz', department = 'School Operations & Directorate', updatedAt = ?
+              WHERE id = 'usr-dir1'
+            `).run(now);
+          }
+          if (existing.id === 'usr-fm1' || existing.id === 'usr-1791719241425-94' || existing.email === 'maratov2.2006@gmail.com' || existing.email === 'n.maratov@ardingly.edu.kz') {
+            db.prepare(`
+              UPDATE users 
+              SET role = 'director', department = 'School Operations & Directorate', updatedAt = ?
+              WHERE id = ?
+            `).run(now, existing.id);
+          }
         }
 
         // If user is missing department and staff has one, update department
@@ -1036,6 +1026,13 @@ export function syncFullStaffRoster() {
           });
         }
       }
+    }
+
+    if (!alreadySeeded) {
+      db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(
+        ROSTER_SEEDED_SETTING_KEY,
+        '1'
+      );
     }
   });
 
