@@ -67,10 +67,14 @@ PY
 echo ""
 echo "📦 Backing up existing remote databases and preparing target directories..."
 ssh -t "$REMOTE_HOST" "set -e
+  export NVM_DIR=\"\$HOME/.nvm\"
+  [ -s \"\$NVM_DIR/nvm.sh\" ] && . \"\$NVM_DIR/nvm.sh\"
+  export PATH=\"\$PATH:/usr/local/bin:/usr/bin:/bin:\$HOME/.nvm/versions/node/\$(ls \$HOME/.nvm/versions/node 2>/dev/null | tail -n 1)/bin\"
   mkdir -p ${REMOTE_DIR}/server/data ${REMOTE_DIR}/library-system/server/data ~/db-backups/pre-sync-${TIMESTAMP}
   [ -f ${REMOTE_DIR}/server/data/platform.db ] && cp ${REMOTE_DIR}/server/data/platform.db* ~/db-backups/pre-sync-${TIMESTAMP}/ 2>/dev/null || true
   [ -f ${REMOTE_DIR}/library-system/server/data/library.db ] && cp ${REMOTE_DIR}/library-system/server/data/library.db* ~/db-backups/pre-sync-${TIMESTAMP}/ 2>/dev/null || true
   (pm2 stop all 2>/dev/null || true)
+  (systemctl --user stop eduops 2>/dev/null || true)
   (pkill -f 'node.*server/index.js' 2>/dev/null || true)
   sleep 1
   rm -f ${REMOTE_DIR}/server/data/platform.db-wal ${REMOTE_DIR}/server/data/platform.db-shm
@@ -89,18 +93,33 @@ if [ -f "$TMP_DIR/library.db" ]; then
   echo "✅ Uploaded library.db"
 fi
 
-# 4. Restart server cleanly with production env
+# 4. Restart server cleanly with NVM/PM2/systemd/detached nohup + health check
 echo ""
 echo "🚀 Restarting remote server..."
 ssh -t "$REMOTE_HOST" "set -e
+  export NVM_DIR=\"\$HOME/.nvm\"
+  [ -s \"\$NVM_DIR/nvm.sh\" ] && . \"\$NVM_DIR/nvm.sh\"
+  export PATH=\"\$PATH:/usr/local/bin:/usr/bin:/bin:\$HOME/.nvm/versions/node/\$(ls \$HOME/.nvm/versions/node 2>/dev/null | tail -n 1)/bin\"
   cd ${REMOTE_DIR}
-  if command -v pm2 >/dev/null 2>&1 && pm2 list | grep -q online\\|stopped; then
-    pm2 restart all
+  if command -v pm2 >/dev/null 2>&1 && pm2 list | grep -Eq 'online|stopped|errored'; then
+    pm2 restart all --update-env
+  elif systemctl --user is-enabled --quiet eduops 2>/dev/null; then
+    systemctl --user restart eduops
+  elif sudo -n systemctl is-enabled --quiet eduops 2>/dev/null; then
+    sudo -n systemctl restart eduops
   else
-    nohup env NODE_ENV=production ALLOWED_ORIGINS='https://support.ardingly.edu.kz' node server/index.js > ~/server.log 2>&1 &
+    setsid env NODE_ENV=production ALLOWED_ORIGINS='https://support.ardingly.edu.kz' node server/index.js </dev/null >> ~/server.log 2>&1 &
+    disown 2>/dev/null || true
   fi
   sleep 2
-  curl -sf http://127.0.0.1:5001/api/health && echo ''
+  if curl -sf http://127.0.0.1:5001/api/health; then
+    echo ''
+    echo '✅ Remote EduOps backend is UP on port 5001!'
+  else
+    echo '❌ Backend did not respond on port 5001. Last 30 lines of ~/server.log:'
+    tail -n 30 ~/server.log 2>/dev/null || true
+    exit 1
+  fi
 "
 
 echo "============================================================"
