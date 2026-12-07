@@ -55,12 +55,12 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
-  const targetUrl = event.notification.data?.url || '/';
+  const targetUrl = event.notification.data?.url || '/dashboard';
   const ticketId = event.notification.data?.ticketId;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // If a tab is already open, focus it and open the ticket
+      // If a tab on our origin is already open, focus it and select the ticket
       for (const client of clientList) {
         if ('focus' in client) {
           if (ticketId) {
@@ -69,9 +69,10 @@ self.addEventListener('notificationclick', (event) => {
           return client.focus();
         }
       }
-      // If no tab is open, open a new window to the platform
+      // If no tab is open, open a new window to the requests/dashboard page
       if (self.clients.openWindow) {
-        return self.clients.openWindow(ticketId ? `${targetUrl}#tickets` : targetUrl);
+        const dest = ticketId ? '/requests' : targetUrl;
+        return self.clients.openWindow(dest);
       }
     })
   );

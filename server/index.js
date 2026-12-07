@@ -7,6 +7,16 @@ import http from 'http';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import db, { resetDatabase, hashPassword, verifyPassword, hashSessionToken, recordDeletedUser, unmarkDeletedUser } from './db.js';
+import {
+  getVapidPublicKey,
+  savePushSubscription,
+  removePushSubscription,
+  removePushSubscriptionsForUser,
+  getUserPushSubscriptionCount,
+  sendPushToUser,
+  dispatchWebPushForTicketEvent,
+  dispatchWebPushForNotification
+} from './webPush.js';
 import { resolveDepartment } from '../src/departments.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -844,6 +854,15 @@ app.post('/api/tickets', (req, res, next) => {
       (newTicket.description ? `<b>Details:</b> ${escapeHtml(newTicket.description)}\n` : '')
     ).catch(() => {});
 
+    // Dispatch background Web Push notifications to relevant department staff & leadership
+    dispatchWebPushForTicketEvent({
+      ticket: newTicket,
+      title: `New Request: ${newTicket.itemTitle}`,
+      message: `${newTicket.teacherName || 'Staff'} • Room ${newTicket.roomNumber || 'General'} (${targetDept})`,
+      eventType: 'created',
+      actorUserId: auth?.userId || null
+    }).catch(() => {});
+
     const createdRow = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
     res.status(201).json(formatTicket(createdRow));
   } catch (error) {
@@ -938,6 +957,24 @@ function handleUpdateTicket(req, res) {
         `<b>Staff:</b> ${escapeHtml(updates.assignedWorker || auth.user.name || 'Specialist')}\n` +
         (updates.notes ? `<b>Notes:</b> ${escapeHtml(updates.notes)}\n` : '')
       ).catch(() => {});
+
+      const updatedTicketForPush = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id) || existing;
+      dispatchWebPushForTicketEvent({
+        ticket: updatedTicketForPush,
+        title: `Request ${String(updates.status).replace(/_/g, ' ').toUpperCase()}: ${existing.itemTitle}`,
+        message: `Updated by ${updates.assignedWorker || auth.user.name || 'staff'}${existing.roomNumber ? ` • Room ${existing.roomNumber}` : ''}`,
+        eventType: updates.status,
+        actorUserId: auth.userId
+      }).catch(() => {});
+    } else if (updates.assignedWorker && updates.assignedWorker !== existing.assignedWorker) {
+      const updatedTicketForPush = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id) || existing;
+      dispatchWebPushForTicketEvent({
+        ticket: updatedTicketForPush,
+        title: `Assigned: ${existing.itemTitle}`,
+        message: `Assigned to ${updates.assignedWorker}${existing.roomNumber ? ` • Room ${existing.roomNumber}` : ''}`,
+        eventType: 'assigned',
+        actorUserId: auth.userId
+      }).catch(() => {});
     }
 
     const updatedRow = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
@@ -1010,6 +1047,14 @@ app.post('/api/tickets/:id/decline', (req, res) => {
     ).catch(() => {});
 
     const updated = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
+    dispatchWebPushForTicketEvent({
+      ticket: updated || ticket,
+      title: `Request Declined: ${ticket.itemTitle}`,
+      message: `Declined by ${who}: ${cleanReason}`,
+      eventType: 'rejected',
+      actorUserId: auth.userId
+    }).catch(() => {});
+
     res.json(formatTicket(updated));
   } catch (error) {
     handleServerError(res, error, 'POST /api/tickets/:id/decline');
@@ -1839,6 +1884,7 @@ app.delete('/api/users/:id', (req, res) => {
 
     db.prepare('DELETE FROM sessions WHERE roleKey = ? OR roleKey = ?').run(user.roleKey, user.id);
     db.prepare('DELETE FROM users WHERE id = ? OR roleKey = ?').run(user.id, user.roleKey);
+    removePushSubscriptionsForUser(user.id, user.roleKey);
     recordDeletedUser(user);
 
     res.json({ success: true, id: user.id });
@@ -1977,6 +2023,8 @@ app.post('/api/notifications', (req, res) => {
       VALUES (@id, @recipientName, @ticketId, @title, @message, @status, @read, @createdAt)
     `).run(notif);
 
+    dispatchWebPushForNotification(notif, auth.userId).catch(() => {});
+
     res.status(201).json({ ...notif, read: Boolean(notif.read) });
   } catch (error) {
     handleServerError(res, error, 'POST /api/notifications');
@@ -2095,6 +2143,81 @@ app.post('/api/notifications/telegram/test', async (req, res) => {
     }
   } catch (error) {
     handleServerError(res, error, 'POST /api/notifications/telegram/test');
+  }
+});
+
+// -------------------------------------------------------------
+// Background Web Push Notifications API (VAPID / PushManager)
+// -------------------------------------------------------------
+app.get('/api/push/vapid-public-key', (req, res) => {
+  try {
+    res.json({ publicKey: getVapidPublicKey() });
+  } catch (error) {
+    handleServerError(res, error, 'GET /api/push/vapid-public-key');
+  }
+});
+
+app.get('/api/push/status', (req, res) => {
+  try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    const subscriptions = getUserPushSubscriptionCount(auth.userId);
+    res.json({
+      enabled: subscriptions > 0,
+      subscriptions,
+      publicKey: getVapidPublicKey()
+    });
+  } catch (error) {
+    handleServerError(res, error, 'GET /api/push/status');
+  }
+});
+
+app.post('/api/push/subscribe', (req, res) => {
+  try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    const subscription = req.body?.subscription || req.body;
+    savePushSubscription(auth.user, subscription, req.headers['user-agent'] || '');
+    res.status(201).json({
+      success: true,
+      subscriptions: getUserPushSubscriptionCount(auth.userId)
+    });
+  } catch (error) {
+    if (String(error?.message || '').includes('Invalid push subscription')) {
+      return res.status(400).json({ error: error.message });
+    }
+    handleServerError(res, error, 'POST /api/push/subscribe');
+  }
+});
+
+app.post('/api/push/unsubscribe', (req, res) => {
+  try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : '';
+    if (!endpoint) {
+      return res.status(400).json({ error: 'Subscription endpoint is required' });
+    }
+    const result = removePushSubscription(endpoint, auth.userId);
+    res.json({ success: true, ...result });
+  } catch (error) {
+    handleServerError(res, error, 'POST /api/push/unsubscribe');
+  }
+});
+
+app.post('/api/push/test', async (req, res) => {
+  try {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    const result = await sendPushToUser(auth.userId, {
+      title: '🔔 EduOps Background Push Active',
+      message: `Hello ${auth.user.name || 'Staff'}! You will receive alerts here even when the browser tab is closed.`,
+      tag: 'eduops-push-test',
+      url: '/dashboard'
+    });
+    res.json({ success: result.sent > 0, ...result });
+  } catch (error) {
+    handleServerError(res, error, 'POST /api/push/test');
   }
 });
 

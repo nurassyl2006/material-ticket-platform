@@ -31,6 +31,7 @@ export const NotificationDropdown = ({ isOpen, onClose, onSelectTicket }) => {
     markAllNotificationsAsRead, 
     clearNotifications,
     devicePermission,
+    webPushSubscribed,
     enableDeviceNotifications,
     sendDeviceNotification,
     sendTestDeviceNotification,
@@ -233,7 +234,9 @@ export const NotificationDropdown = ({ isOpen, onClose, onSelectTicket }) => {
             </div>
             <div style={{ color: 'var(--text-muted)', fontSize: '10px' }}>
               {devicePermission === 'granted'
-                ? (lang === 'ru' ? 'Звук, вибрация и пуши на экран' : 'Chime, vibration & popups active')
+                ? (webPushSubscribed
+                  ? (lang === 'ru' ? 'Фоновые пуш-уведомления работают даже при закрытой вкладке' : 'Background push active (works even when tab is closed)')
+                  : (lang === 'ru' ? 'Звук, вибрация и пуши на экран' : 'Chime, vibration & popups active'))
                 : devicePermission === 'denied'
                 ? (lang === 'ru' ? 'Разрешите в настройках сайта или подключите TG' : 'Allow in browser URL bar or use Telegram')
                 : (lang === 'ru' ? 'Включите пуши для телефона и ПК' : lang === 'kk' ? 'Телефон мен компьютерге пуш қосыңыз' : 'Allow notifications for phone & laptop')}

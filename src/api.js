@@ -428,6 +428,37 @@ export async function sendTelegramTestApi() {
 }
 
 // -------------------------------------------------------------
+// Background Web Push Notifications API (VAPID)
+// -------------------------------------------------------------
+export async function fetchVapidPublicKeyApi() {
+  return request('/push/vapid-public-key');
+}
+
+export async function fetchWebPushStatusApi() {
+  return request('/push/status');
+}
+
+export async function subscribeWebPushApi(subscription) {
+  return request('/push/subscribe', {
+    method: 'POST',
+    body: JSON.stringify({ subscription })
+  });
+}
+
+export async function unsubscribeWebPushApi(endpoint) {
+  return request('/push/unsubscribe', {
+    method: 'POST',
+    body: JSON.stringify({ endpoint })
+  });
+}
+
+export async function sendServerTestPushApi() {
+  return request('/push/test', {
+    method: 'POST'
+  });
+}
+
+// -------------------------------------------------------------
 // Roles & Storage Categories Matrix API (Director Controls)
 // -------------------------------------------------------------
 export async function fetchRolesApi() {

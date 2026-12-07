@@ -5,7 +5,36 @@
  * and Mobile Devices (Android Chrome, iOS PWA / WebPush).
  */
 
+import {
+  fetchVapidPublicKeyApi,
+  subscribeWebPushApi,
+  unsubscribeWebPushApi,
+  sendServerTestPushApi,
+  getApiAuthToken
+} from '../api';
+
 let sharedAudioCtx = null;
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+export function isWebPushSupported() {
+  return (
+    typeof window !== 'undefined' &&
+    window.isSecureContext &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    'Notification' in window
+  );
+}
 
 // User gesture unlocker for Web Audio API (ensures audio plays smoothly even on locked-down mobile browsers)
 export function unlockAudioContext() {
@@ -204,17 +233,19 @@ export async function sendDeviceNotification({ title, message, ticketId, tag }) 
       console.warn('[EduOps] SW showNotification error:', swErr);
     }
 
-    // Also bridge via postMessage to service worker controller if available
-    try {
-      if (navigator.serviceWorker.controller) {
-        navigator.serviceWorker.controller.postMessage({
-          type: 'SHOW_NOTIFICATION',
-          title,
-          options: notifOptions
-        });
-        displayed = true;
-      }
-    } catch (msgErr) {}
+    // Fallback bridge via postMessage only if direct showNotification did not succeed
+    if (!displayed) {
+      try {
+        if (navigator.serviceWorker.controller) {
+          navigator.serviceWorker.controller.postMessage({
+            type: 'SHOW_NOTIFICATION',
+            title,
+            options: notifOptions
+          });
+          displayed = true;
+        }
+      } catch (msgErr) {}
+    }
   }
 
   // Approach B: Standard Web Notification fallback (desktop Chrome / Firefox / Safari macOS)
@@ -238,6 +269,82 @@ export async function sendDeviceNotification({ title, message, ticketId, tag }) 
   return displayed;
 }
 
+// Subscribe this browser/device to background Web Push (VAPID)
+export async function subscribeToWebPush() {
+  if (!isWebPushSupported()) {
+    return { subscribed: false, reason: 'unsupported' };
+  }
+  if (Notification.permission !== 'granted') {
+    return { subscribed: false, reason: 'permission_not_granted' };
+  }
+  if (!getApiAuthToken()) {
+    return { subscribed: false, reason: 'not_authenticated' };
+  }
+
+  try {
+    const reg = await ensureServiceWorkerReady();
+    if (!reg || !reg.pushManager) {
+      return { subscribed: false, reason: 'no_push_manager' };
+    }
+
+    const vapidRes = await fetchVapidPublicKeyApi();
+    const publicKey = vapidRes?.publicKey;
+    if (!publicKey) {
+      return { subscribed: false, reason: 'missing_vapid_key' };
+    }
+
+    const appServerKey = urlBase64ToUint8Array(publicKey);
+    let subscription = await reg.pushManager.getSubscription();
+
+    // If an old subscription exists with a different VAPID key, rotate it cleanly
+    if (subscription && subscription.options?.applicationServerKey) {
+      const existingKey = new Uint8Array(subscription.options.applicationServerKey);
+      const keysMatch =
+        existingKey.length === appServerKey.length &&
+        existingKey.every((byte, idx) => byte === appServerKey[idx]);
+      if (!keysMatch) {
+        await subscription.unsubscribe().catch(() => {});
+        subscription = null;
+      }
+    }
+
+    if (!subscription) {
+      subscription = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appServerKey
+      });
+    }
+
+    const jsonSub = subscription.toJSON();
+    await subscribeWebPushApi(jsonSub);
+    return { subscribed: true, endpoint: jsonSub.endpoint };
+  } catch (err) {
+    console.warn('[EduOps] Web Push subscribe warning:', err?.message || err);
+    return { subscribed: false, reason: err?.message || 'subscribe_failed' };
+  }
+}
+
+// Unsubscribe this browser/device from background Web Push
+export async function unsubscribeFromWebPush() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    return { unsubscribed: false };
+  }
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
+    if (!sub) return { unsubscribed: true };
+
+    const endpoint = sub.endpoint;
+    if (endpoint && getApiAuthToken()) {
+      await unsubscribeWebPushApi(endpoint).catch(() => {});
+    }
+    await sub.unsubscribe().catch(() => {});
+    return { unsubscribed: true };
+  } catch {
+    return { unsubscribed: false };
+  }
+}
+
 // Complete diagnostic & test alert runner for the user's current device
 export async function sendTestDeviceNotification() {
   unlockAudioContext();
@@ -245,16 +352,38 @@ export async function sendTestDeviceNotification() {
   const permission = getNotificationPermission();
   const isSecure = typeof window !== 'undefined' ? Boolean(window.isSecureContext) : false;
 
-  const delivered = await sendDeviceNotification({
-    title: '🔔 EduOps Test Alert',
-    message: 'Sound, vibration and device alerts are working directly on this device!',
-    tag: `test-alert-${Date.now()}`
-  });
+  // Attempt true end-to-end server Web Push first when authenticated & granted
+  let serverPushSent = false;
+  if (isWebPushSupported() && permission === 'granted' && getApiAuthToken()) {
+    try {
+      const subRes = await subscribeToWebPush();
+      if (subRes.subscribed) {
+        const pushRes = await sendServerTestPushApi();
+        if (pushRes?.sent > 0) {
+          serverPushSent = true;
+          playNotificationSound();
+          vibrateDevice([300, 150, 300]);
+        }
+      }
+    } catch {
+      // fallback to local notification below
+    }
+  }
+
+  let delivered = serverPushSent;
+  if (!serverPushSent) {
+    delivered = await sendDeviceNotification({
+      title: '🔔 EduOps Test Alert',
+      message: 'Sound, vibration and device alerts are working directly on this device!',
+      tag: `test-alert-${Date.now()}`
+    });
+  }
 
   return {
     supported,
     permission,
     isSecure,
-    delivered
+    delivered,
+    serverPushSent
   };
 }

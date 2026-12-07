@@ -152,6 +152,23 @@ db.exec(`
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
+
+  -- Web Push Subscriptions Table (VAPID background push notifications)
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY,
+    userId TEXT NOT NULL,
+    roleKey TEXT DEFAULT '',
+    role TEXT NOT NULL,
+    userName TEXT DEFAULT '',
+    userEmail TEXT DEFAULT '',
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    userAgent TEXT DEFAULT '',
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_push_subs_userId ON push_subscriptions(userId);
+  CREATE INDEX IF NOT EXISTS idx_push_subs_role ON push_subscriptions(role);
 `);
 
 // Migration: Ensure passwordHash & salt columns exist on existing databases

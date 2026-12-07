@@ -52,6 +52,8 @@ import {
   requestDeviceNotificationPermission,
   sendDeviceNotification,
   sendTestDeviceNotification,
+  subscribeToWebPush,
+  unsubscribeFromWebPush,
   unlockAudioContext
 } from './services/deviceNotifications';
 import {
@@ -237,6 +239,7 @@ export const AppProvider = ({ children }) => {
 
   // Native Device Push Notifications state & tracking
   const [devicePermission, setDevicePermission] = useState(() => getNotificationPermission());
+  const [webPushSubscribed, setWebPushSubscribed] = useState(false);
   const seenNotifIdsRef = React.useRef(new Set());
   const isInitialNotifLoadRef = React.useRef(true);
 
@@ -666,10 +669,16 @@ export const AppProvider = ({ children }) => {
 
   const logout = useCallback(async () => {
     try {
+      await unsubscribeFromWebPush();
+    } catch {
+      // ignore push unsubscribe errors
+    }
+    try {
       await logoutUserApi();
     } catch {
       // ignore offline logout errors
     }
+    setWebPushSubscribed(false);
     setApiAuthToken('');
     setAuthToken('');
     setActiveUser(null);
@@ -786,17 +795,44 @@ export const AppProvider = ({ children }) => {
     createNotificationInDb(newNotif).catch(() => {});
   };
 
+  // Keep background Web Push subscription registered whenever user is authenticated & permission is granted
+  useEffect(() => {
+    if (!isAuthenticated || !activeUser?.id || devicePermission !== 'granted') {
+      return;
+    }
+    let cancelled = false;
+    subscribeToWebPush()
+      .then((res) => {
+        if (!cancelled) {
+          setWebPushSubscribed(Boolean(res?.subscribed));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, activeUser?.id, devicePermission]);
+
   const enableDeviceNotifications = async () => {
     unlockAudioContext();
     const perm = await requestDeviceNotificationPermission();
     setDevicePermission(perm);
     if (perm === 'granted') {
+      const subRes = await subscribeToWebPush();
+      setWebPushSubscribed(Boolean(subRes?.subscribed));
       await sendDeviceNotification({
-        title: '🔔 Device Alerts Active',
-        message: 'Instant sound, vibration and popups enabled on this device!'
+        title: '🔔 Push Notifications Active',
+        message: subRes?.subscribed
+          ? 'Background push alerts enabled — you will be notified even when this tab is closed!'
+          : 'Instant sound, vibration and popups enabled on this device!'
       });
     }
     return perm;
+  };
+
+  const disableDeviceNotifications = async () => {
+    await unsubscribeFromWebPush();
+    setWebPushSubscribed(false);
   };
 
   const markNotificationAsRead = (id) => {
@@ -1708,7 +1744,9 @@ export const AppProvider = ({ children }) => {
       clearNotifications,
       // Device Native Push & Sound Suite
       devicePermission,
+      webPushSubscribed,
       enableDeviceNotifications,
+      disableDeviceNotifications,
       sendDeviceNotification,
       sendTestDeviceNotification,
       playNotificationSound,
