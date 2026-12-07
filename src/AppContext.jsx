@@ -378,6 +378,9 @@ export const AppProvider = ({ children }) => {
   usersRef.current = users;
   const deletedTicketIdsRef = React.useRef(new Set());
   const recentTicketMutationsRef = React.useRef(new Map());
+  const syncInFlightRef = React.useRef(false);
+  const lastConfigSyncRef = React.useRef(0);
+  const lastFocusSyncRef = React.useRef(0);
 
   const recordLocalTicketMutation = (ticketId, fields) => {
     if (!ticketId || !fields) return;
@@ -390,6 +393,8 @@ export const AppProvider = ({ children }) => {
 
   // Synchronize state with SQLite database (authenticated endpoints called only with active session token)
   const syncWithDb = useCallback(async () => {
+    if (syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
     try {
       setDbStatus(prev => prev === 'connected' ? 'connected' : 'syncing');
 
@@ -404,15 +409,21 @@ export const AppProvider = ({ children }) => {
         return;
       }
 
-      // Fetch all entities concurrently for authenticated user
+      // Refetch static config (roles & categories) on initial sync or every 60s to cut poll traffic
+      const shouldSyncConfig = Date.now() - lastConfigSyncRef.current > 60000;
+
+      // Fetch live entities concurrently for authenticated user
       const [ticketsResult, invResult, usersResult, notifsResult, rolesResult, catsResult] = await Promise.allSettled([
         fetchTicketsFromDb(),
         fetchInventoryFromDb(),
         fetchUsersFromDb(),
         fetchNotificationsFromDb(),
-        fetchRolesApi(),
-        fetchCategoriesApi()
+        shouldSyncConfig ? fetchRolesApi() : Promise.resolve(null),
+        shouldSyncConfig ? fetchCategoriesApi() : Promise.resolve(null)
       ]);
+      if (shouldSyncConfig && (rolesResult.status === 'fulfilled' || catsResult.status === 'fulfilled')) {
+        lastConfigSyncRef.current = Date.now();
+      }
 
       let reachedServer = false;
 
@@ -617,10 +628,39 @@ export const AppProvider = ({ children }) => {
       if (reachedServer) {
         setDbStatus('connected');
       } else {
-        setDbStatus('offline');
+        const allResults = [ticketsResult, invResult, usersResult, notifsResult, rolesResult, catsResult];
+        const sawRateLimit = allResults.some(r => r.status === 'rejected' && r.reason?.status === 429);
+        const sawUnauthorized = allResults.some(
+          r => r.status === 'rejected' && (
+            r.reason?.status === 401 ||
+            String(r.reason?.message || '').toLowerCase().includes('authentication required')
+          )
+        );
+        if (sawRateLimit) {
+          setDbStatus('connected');
+        } else {
+          // Verify whether the DB server itself is reachable before claiming Offline
+          try {
+            await checkDbHealth();
+            setDbStatus('connected');
+            if (sawUnauthorized) {
+              setApiAuthToken('');
+              setAuthToken('');
+              setActiveUser(null);
+              safeRemoveItem('app_auth_token');
+              safeRemoveItem('app_active_user');
+              safeSetItem('app_auth', 'false');
+              setIsAuthenticated(false);
+            }
+          } catch {
+            setDbStatus('offline');
+          }
+        }
       }
     } catch {
       setDbStatus('offline');
+    } finally {
+      syncInFlightRef.current = false;
     }
   }, []);
 
@@ -675,11 +715,16 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     syncWithDb();
 
-    // Poll every 3 seconds for live collaborative updates
-    const interval = setInterval(syncWithDb, 3000);
+    // Poll every 10 seconds while tab is visible (pause polling when hidden to save server & NAT bandwidth)
+    const interval = setInterval(() => {
+      if (!document.hidden) {
+        syncWithDb();
+      }
+    }, 10000);
 
     const onActive = () => {
-      if (!document.hidden) {
+      if (!document.hidden && Date.now() - lastFocusSyncRef.current > 2000) {
+        lastFocusSyncRef.current = Date.now();
         syncWithDb();
       }
     };

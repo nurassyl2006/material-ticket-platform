@@ -126,12 +126,18 @@ if (securityCleanupInterval.unref) securityCleanupInterval.unref();
 const apiGeneralLimiter = createRateLimiter({
   name: 'api-general',
   windowMs: 60 * 1000,
-  max: 300
+  max: 600,
+  // Key by authenticated session token hash when available so staff behind the same school NAT IP
+  // never exhaust each other's API quota; fall back to client IP for unauthenticated traffic.
+  keyFn: (req, ip) => {
+    const token = extractSessionToken(req);
+    return token ? `sess:${hashSessionToken(token).slice(0, 16)}` : `ip:${ip}`;
+  }
 });
 const authLimiter = createRateLimiter({
   name: 'auth',
   windowMs: 15 * 60 * 1000,
-  max: 15,
+  max: 150,
   message: 'Too many authentication attempts. Please wait 15 minutes and try again.'
 });
 const authAccountLimiter = createRateLimiter({
@@ -144,7 +150,7 @@ const authAccountLimiter = createRateLimiter({
 const publicTicketCreateLimiter = createRateLimiter({
   name: 'public-ticket-create',
   windowMs: 15 * 60 * 1000,
-  max: 15,
+  max: 40,
   message: 'Too many requests submitted. Please wait a few minutes before submitting another request.'
 });
 const translateLimiter = createRateLimiter({
@@ -154,7 +160,10 @@ const translateLimiter = createRateLimiter({
   message: 'Translation rate limit exceeded. Please try again shortly.'
 });
 
-app.use('/api', apiGeneralLimiter);
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health') return next();
+  return apiGeneralLimiter(req, res, next);
+});
 
 // Safe internal server error response (never leak raw SQL/stack details to clients)
 function handleServerError(res, err, context = 'API') {

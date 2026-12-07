@@ -108,7 +108,9 @@ async function request(endpoint, options = {}) {
       } catch (e) {
         // use default error message
       }
-      throw new Error(parsedMsg);
+      const apiError = new Error(parsedMsg);
+      apiError.status = res.status;
+      throw apiError;
     }
 
     return await res.json();
