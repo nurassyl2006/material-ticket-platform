@@ -33,4 +33,15 @@ library-system/server/data/*.db*
 .env.*
 !.env.example
 
+# Clubs Portal live data & backups
+clubs-portal/data/*.json*
+clubs-portal/backups/
+clubs-portal/.env
+
+# Visitor Portal live data & backups
+visitor-portal/data/*.json*
+visitor-portal/backups/
+visitor-portal/.env
+
+
 

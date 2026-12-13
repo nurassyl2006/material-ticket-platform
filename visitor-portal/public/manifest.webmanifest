@@ -1,0 +1,19 @@
+{
+  "name": "School Visitor Check-In & Reception",
+  "short_name": "Visitor Pass",
+  "description": "Fast mobile visitor registration, digital entry pass & school reception desk (RU / KK / EN)",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f1f5f9",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

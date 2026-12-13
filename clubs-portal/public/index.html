@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="School Clubs" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>School Clubs &amp; Extra Courses</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-wrap">
+        <div class="brand-icon" aria-hidden="true">🎓</div>
+        <div>
+          <div class="brand-title" id="appTitle"></div>
+          <div class="brand-sub" id="appSub"></div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" id="btnInstallApp" class="btn btn-install btn-sm hidden"></button>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" data-lang="ru">РУС</button>
+          <button type="button" data-lang="kk">ҚАЗ</button>
+          <button type="button" data-lang="en">ENG</button>
+        </div>
+        <div id="userControls" class="user-controls desktop-only hidden">
+          <span id="userEmail" class="user-email"></span>
+          <button type="button" id="btnChangePwd" class="btn btn-ghost btn-sm"></button>
+          <button type="button" id="btnLogout" class="btn btn-outline btn-sm"></button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Authentication Screen -->
+    <section id="authSection" class="auth-card card">
+      <h1 id="authHeading" class="auth-heading"></h1>
+      <p id="authIntro" class="muted auth-intro"></p>
+
+      <div class="seg-tabs">
+        <button type="button" id="tabLogin" class="seg-btn active"></button>
+        <button type="button" id="tabRegister" class="seg-btn"></button>
+      </div>
+
+      <form id="authForm" class="stack">
+        <div class="field">
+          <label for="authEmail" id="lblEmail"></label>
+          <input id="authEmail" type="email" required autocomplete="email" placeholder="parent@example.com" />
+        </div>
+
+        <div class="field">
+          <label for="authPassword" id="lblPassword"></label>
+          <input id="authPassword" type="password" required minlength="8" autocomplete="current-password" />
+        </div>
+
+        <div id="consentBox" class="consent-box hidden">
+          <label class="checkbox-label">
+            <input id="authConsent" type="checkbox" />
+            <span id="lblConsent"></span>
+          </label>
+        </div>
+
+        <button type="submit" id="btnAuthSubmit" class="btn btn-primary btn-block"></button>
+      </form>
+    </section>
+
+    <!-- Logged-In Portal -->
+    <section id="portalSection" class="hidden">
+      <nav id="mainNav" class="nav-tabs" aria-label="Main"></nav>
+
+      <!-- Tab 1: Courses Catalog -->
+      <div id="panelCourses">
+        <div class="section-head">
+          <div>
+            <h2 id="coursesHeading"></h2>
+            <p id="coursesHint" class="muted"></p>
+          </div>
+        </div>
+        <div id="coursesGrid" class="courses-grid"></div>
+      </div>
+
+      <!-- Tab 2: Enroll / Edit Form -->
+      <div id="panelForm" class="card form-card hidden">
+        <div class="section-head">
+          <h2 id="formTitle"></h2>
+          <button type="button" id="btnBackToCourses" class="btn btn-outline btn-sm"></button>
+        </div>
+
+        <div id="autofillBanner" class="info-banner hidden"></div>
+        <div id="siblingPickerWrap" class="sibling-picker hidden">
+          <div id="siblingPickerLabel" class="sibling-label"></div>
+          <div id="siblingChips" class="chip-row"></div>
+        </div>
+
+        <form id="regForm" class="stack">
+          <input type="hidden" id="editRegId" />
+
+          <div class="field">
+            <label for="regCourse" id="lblCourse"></label>
+            <select id="regCourse" required></select>
+          </div>
+
+          <div class="two-col">
+            <div class="field">
+              <label for="regParentName" id="lblParentName"></label>
+              <input id="regParentName" type="text" required maxlength="120" />
+            </div>
+            <div class="field">
+              <label for="regPhone" id="lblPhone"></label>
+              <input id="regPhone" type="tel" required maxlength="40" placeholder="+7 7XX XXX XX XX" />
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="field">
+              <label for="regChildName" id="lblChildName"></label>
+              <input id="regChildName" type="text" required maxlength="120" />
+            </div>
+            <div class="field">
+              <label for="regChildClass" id="lblChildClass"></label>
+              <input id="regChildClass" type="text" required maxlength="30" placeholder="5A" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="regNotes" id="lblNotes"></label>
+            <textarea id="regNotes" rows="2" maxlength="300"></textarea>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="btnSaveReg" class="btn btn-primary"></button>
+            <button type="button" id="btnCancelForm" class="btn btn-outline"></button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Tab 3: Parent's Own Registrations -->
+      <div id="panelMyRegs" class="hidden">
+        <div class="section-head">
+          <div>
+            <h2 id="myRegsHeading"></h2>
+            <p id="myRegsPrivacyNote" class="muted"></p>
+          </div>
+        </div>
+        <div id="myRegsList" class="stack"></div>
+      </div>
+
+      <!-- Tab 4: Admin Panel -->
+      <div id="panelAdmin" class="hidden stack">
+        <div id="adminStats" class="stats-grid"></div>
+
+        <!-- Admin Course Editor -->
+        <div class="card">
+          <div class="section-head">
+            <h3 id="adminCourseFormTitle"></h3>
+            <button type="button" id="btnResetCourseForm" class="btn btn-outline btn-sm"></button>
+          </div>
+          <form id="courseForm" class="stack">
+            <input type="hidden" id="editCourseId" />
+            <div class="three-col">
+              <div class="field">
+                <label for="cNameRu">Название (RU) *</label>
+                <input id="cNameRu" type="text" required maxlength="140" />
+              </div>
+              <div class="field">
+                <label for="cNameKk">Атауы (KK)</label>
+                <input id="cNameKk" type="text" maxlength="140" />
+              </div>
+              <div class="field">
+                <label for="cNameEn">Name (EN)</label>
+                <input id="cNameEn" type="text" maxlength="140" />
+              </div>
+            </div>
+            <div class="three-col">
+              <div class="field">
+                <label for="cDescRu">Описание (RU)</label>
+                <input id="cDescRu" type="text" maxlength="400" />
+              </div>
+              <div class="field">
+                <label for="cDescKk">Сипаттама (KK)</label>
+                <input id="cDescKk" type="text" maxlength="400" />
+              </div>
+              <div class="field">
+                <label for="cDescEn">Description (EN)</label>
+                <input id="cDescEn" type="text" maxlength="400" />
+              </div>
+            </div>
+            <div class="four-col">
+              <div class="field">
+                <label for="cTeacher" id="lblAdminTeacher"></label>
+                <input id="cTeacher" type="text" required maxlength="120" />
+              </div>
+              <div class="field">
+                <label for="cSchedule" id="lblAdminSchedule"></label>
+                <input id="cSchedule" type="text" required maxlength="120" placeholder="Вт / Чт • 15:30–16:30" />
+              </div>
+              <div class="field">
+                <label for="cPrice" id="lblAdminPrice"></label>
+                <input id="cPrice" type="text" required maxlength="60" placeholder="15 000 ₸ / мес" />
+              </div>
+              <div class="field">
+                <label for="cGrades" id="lblAdminGrades"></label>
+                <input id="cGrades" type="text" maxlength="40" placeholder="1–6" />
+              </div>
+            </div>
+            <div class="row-wrap">
+              <div class="field" style="max-width:160px;">
+                <label for="cMaxSeats" id="lblAdminSeats"></label>
+                <input id="cMaxSeats" type="number" min="1" max="500" value="20" required />
+              </div>
+              <label class="checkbox-label" style="margin-top:22px;">
+                <input id="cActive" type="checkbox" checked />
+                <span id="lblAdminActive"></span>
+              </label>
+              <button type="submit" id="btnSaveCourse" class="btn btn-primary" style="margin-top:18px;"></button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Admin All Registrations + Excel Export -->
+        <div class="card">
+          <div class="section-head">
+            <h3 id="adminRegsHeading"></h3>
+            <a id="btnExportCsv" class="btn btn-success btn-sm" href="./api/export.csv"></a>
+          </div>
+          <div class="filter-bar">
+            <select id="filterCourse"></select>
+            <select id="filterStatus"></select>
+            <input id="filterSearch" type="search" />
+          </div>
+          <div class="table-wrap" id="adminRegsTableWrap"></div>
+        </div>
+
+        <!-- Admin Parent Accounts & Password Reset -->
+        <div class="card">
+          <h3 id="adminUsersHeading"></h3>
+          <div class="table-wrap" id="adminUsersTableWrap"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Change Own Password Modal -->
+  <div id="pwdModal" class="modal-backdrop hidden">
+    <div class="modal-card card">
+      <h3 id="pwdModalTitle"></h3>
+      <form id="pwdForm" class="stack">
+        <div class="field">
+          <label for="curPwd" id="lblCurPwd"></label>
+          <input id="curPwd" type="password" required />
+        </div>
+        <div class="field">
+          <label for="newPwd" id="lblNewPwd"></label>
+          <input id="newPwd" type="password" required minlength="8" />
+        </div>
+        <div class="form-actions">
+          <button type="submit" id="btnSavePwd" class="btn btn-primary"></button>
+          <button type="button" id="btnClosePwd" class="btn btn-outline"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Mobile Account Sheet Modal -->
+  <div id="accountModal" class="modal-backdrop hidden">
+    <div class="modal-card card">
+      <h3 id="accountModalTitle"></h3>
+      <div id="accountModalEmail" class="muted" style="font-weight:600;"></div>
+      <div class="stack" style="margin-top:6px;">
+        <button type="button" id="btnMobileChangePwd" class="btn btn-outline btn-block"></button>
+        <button type="button" id="btnMobileInstall" class="btn btn-install btn-block hidden"></button>
+        <button type="button" id="btnMobileLogout" class="btn btn-danger btn-block"></button>
+        <button type="button" id="btnCloseAccount" class="btn btn-ghost btn-block"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS Install Guide Modal -->
+  <div id="iosInstallModal" class="modal-backdrop hidden">
+    <div class="modal-card card">
+      <h3 id="iosInstallTitle"></h3>
+      <p id="iosInstallSteps" class="muted" style="white-space:pre-line;font-size:14.5px;color:var(--text);"></p>
+      <button type="button" id="btnCloseIosInstall" class="btn btn-primary btn-block"></button>
+    </div>
+  </div>
+
+  <!-- Fixed Native-Style Mobile Bottom Navigation -->
+  <nav id="mobileBottomNav" class="mobile-bottom-nav hidden" aria-label="Mobile Navigation"></nav>
+
+  <script src="./app.js"></script>
+</body>
+</html>

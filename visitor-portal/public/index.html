@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Visitor Pass" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>School Visitor Check-In &amp; Reception</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-wrap">
+        <div class="brand-icon" aria-hidden="true">🏫</div>
+        <div>
+          <div class="brand-title" id="appTitle"></div>
+          <div class="brand-sub" id="appSub"></div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" id="btnInstallApp" class="btn btn-install btn-sm hidden"></button>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" data-lang="ru">РУС</button>
+          <button type="button" data-lang="kk">ҚАЗ</button>
+          <button type="button" data-lang="en">ENG</button>
+        </div>
+        <button type="button" id="btnModeGuest" class="btn btn-outline btn-sm desktop-only"></button>
+        <button type="button" id="btnModeStaff" class="btn btn-primary btn-sm desktop-only"></button>
+        <button type="button" id="btnStaffLogout" class="btn btn-outline btn-sm hidden"></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- ========================================================== -->
+    <!-- VIEW 1: GUEST CHECK-IN FORM                                -->
+    <!-- ========================================================== -->
+    <section id="guestCheckinView" class="card form-card">
+      <div class="section-head">
+        <div>
+          <h1 id="guestHeading"></h1>
+          <p id="guestSubtitle" class="muted"></p>
+        </div>
+        <button type="button" id="btnClearGuestForm" class="btn btn-outline btn-sm hidden"></button>
+      </div>
+
+      <div id="localAutofillBanner" class="info-banner hidden"></div>
+
+      <form id="checkinForm" class="stack">
+        <!-- Basic Identity -->
+        <div class="two-col">
+          <div class="field">
+            <label for="vFullName" id="lblFullName"></label>
+            <input id="vFullName" type="text" required maxlength="120" autocomplete="name" />
+          </div>
+          <div class="field">
+            <label for="vPhone" id="lblPhone"></label>
+            <input id="vPhone" type="tel" required maxlength="40" autocomplete="tel" placeholder="+7 7XX XXX XX XX" />
+          </div>
+        </div>
+
+        <!-- Returning Visitor Lookup Bar -->
+        <div class="autofill-bar">
+          <span id="autofillPrompt" class="muted" style="margin:0;"></span>
+          <button type="button" id="btnLookupReturning" class="btn btn-outline btn-sm"></button>
+        </div>
+
+        <!-- Parent vs External Guest Toggle -->
+        <div class="field">
+          <label id="lblAreYouParent"></label>
+          <div class="seg-tabs">
+            <button type="button" id="btnIsParentYes" class="seg-btn active"></button>
+            <button type="button" id="btnIsParentNo" class="seg-btn"></button>
+          </div>
+        </div>
+
+        <!-- Parent-Specific Details -->
+        <div id="parentFields" class="sub-box stack">
+          <div class="three-col">
+            <div class="field">
+              <label for="vChildName" id="lblChildName"></label>
+              <input id="vChildName" type="text" maxlength="120" />
+            </div>
+            <div class="field">
+              <label for="vChildClass" id="lblChildClass"></label>
+              <input id="vChildClass" type="text" maxlength="30" placeholder="5A" />
+            </div>
+            <div class="field">
+              <label for="vRelationship" id="lblRelationship"></label>
+              <select id="vRelationship"></select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Non-Parent Visitor Details -->
+        <div id="externalFields" class="sub-box stack hidden">
+          <div class="two-col">
+            <div class="field">
+              <label for="vVisitorType" id="lblVisitorType"></label>
+              <select id="vVisitorType"></select>
+            </div>
+            <div class="field">
+              <label for="vOrg" id="lblOrg"></label>
+              <input id="vOrg" type="text" maxlength="120" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Destination Department & Host -->
+        <div class="two-col">
+          <div class="field">
+            <label for="vDepartment" id="lblDepartment"></label>
+            <select id="vDepartment" required></select>
+          </div>
+          <div class="field">
+            <label for="vHostName" id="lblHostName"></label>
+            <input id="vHostName" type="text" maxlength="120" />
+          </div>
+        </div>
+
+        <!-- Reason for Visit -->
+        <div class="field">
+          <label for="vReason" id="lblReason"></label>
+          <div id="reasonChips" class="chip-row" style="margin-bottom:6px;"></div>
+          <textarea id="vReason" rows="2" required maxlength="400"></textarea>
+        </div>
+
+        <!-- Optional Notes -->
+        <div class="field">
+          <label for="vNotes" id="lblNotes"></label>
+          <input id="vNotes" type="text" maxlength="300" />
+        </div>
+
+        <!-- Consent -->
+        <div class="consent-box">
+          <label class="checkbox-label">
+            <input id="vConsent" type="checkbox" required />
+            <span id="lblConsent"></span>
+          </label>
+        </div>
+
+        <button type="submit" id="btnSubmitCheckin" class="btn btn-primary btn-block btn-lg"></button>
+      </form>
+    </section>
+
+    <!-- ========================================================== -->
+    <!-- VIEW 2: GUEST LIVE DIGITAL PASS / STATUS TRACKER           -->
+    <!-- ========================================================== -->
+    <section id="guestPassView" class="card pass-card hidden">
+      <div class="pass-header">
+        <div id="passCode" class="pass-code"></div>
+        <div id="passStatusBadge" class="pass-badge"></div>
+      </div>
+
+      <h2 id="passStatusTitle" class="pass-title"></h2>
+      <p id="passStatusDesc" class="muted pass-desc"></p>
+
+      <div id="passHighlightBox" class="pass-highlight hidden"></div>
+
+      <div id="passDetails" class="pass-details"></div>
+
+      <div class="pass-footer">
+        <span id="passAutoRefresh" class="muted"></span>
+        <div class="row-wrap">
+          <button type="button" id="btnRefreshPass" class="btn btn-outline btn-sm"></button>
+          <button type="button" id="btnNewCheckin" class="btn btn-primary btn-sm"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================== -->
+    <!-- VIEW 3: STAFF LOGIN (RECEPTION / DEPARTMENT / ADMIN)       -->
+    <!-- ========================================================== -->
+    <section id="staffLoginView" class="card auth-card hidden">
+      <h2 id="staffLoginHeading"></h2>
+      <p id="staffLoginSub" class="muted" style="margin-bottom:14px;"></p>
+
+      <form id="staffLoginForm" class="stack">
+        <div class="field">
+          <label for="sEmail" id="lblStaffEmail"></label>
+          <input id="sEmail" type="email" required autocomplete="email" placeholder="reception@school.edu.kz" />
+        </div>
+        <div class="field">
+          <label for="sPassword" id="lblStaffPwd"></label>
+          <input id="sPassword" type="password" required autocomplete="current-password" />
+        </div>
+        <button type="submit" id="btnStaffLoginSubmit" class="btn btn-primary btn-block"></button>
+      </form>
+    </section>
+
+    <!-- ========================================================== -->
+    <!-- VIEW 4: REGISTRATION OFFICE & DEPARTMENT DASHBOARD         -->
+    <!-- ========================================================== -->
+    <section id="staffDashView" class="hidden stack">
+      <div class="section-head">
+        <div>
+          <h2 id="staffDashHeading"></h2>
+          <p id="staffDashMeta" class="muted"></p>
+        </div>
+        <div class="row-wrap">
+          <button type="button" id="btnToggleSound" class="btn btn-outline btn-sm"></button>
+          <a id="btnExportVisitors" class="btn btn-success btn-sm hidden" href="./api/staff/export.csv"></a>
+        </div>
+      </div>
+
+      <div id="staffStats" class="stats-grid"></div>
+
+      <!-- Staff Sub-tabs -->
+      <div id="staffTabs" class="nav-tabs"></div>
+
+      <!-- Queue Panel -->
+      <div id="staffQueuePanel" class="stack">
+        <div class="card">
+          <div class="filter-bar">
+            <select id="fDateScope"></select>
+            <select id="fStatus"></select>
+            <select id="fDept"></select>
+            <input id="fSearch" type="search" />
+          </div>
+        </div>
+        <div id="visitsQueueList" class="stack"></div>
+      </div>
+
+      <!-- Admin Staff Management Panel -->
+      <div id="staffAdminPanel" class="hidden stack">
+        <div class="card">
+          <h3 id="addStaffTitle" style="margin-bottom:12px;"></h3>
+          <form id="addStaffForm" class="stack">
+            <div class="four-col">
+              <div class="field">
+                <label for="nsName" id="lblNsName"></label>
+                <input id="nsName" type="text" required maxlength="100" />
+              </div>
+              <div class="field">
+                <label for="nsEmail">Email *</label>
+                <input id="nsEmail" type="email" required maxlength="120" />
+              </div>
+              <div class="field">
+                <label for="nsRole" id="lblNsRole"></label>
+                <select id="nsRole">
+                  <option value="department">Department Staff</option>
+                  <option value="reception">Registration Office</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div class="field" id="nsDeptWrap">
+                <label for="nsDept" id="lblNsDept"></label>
+                <select id="nsDept"></select>
+              </div>
+            </div>
+            <div class="row-wrap">
+              <div class="field" style="max-width:260px;">
+                <label for="nsPass" id="lblNsPass"></label>
+                <input id="nsPass" type="password" required minlength="8" />
+              </div>
+              <button type="submit" id="btnCreateStaff" class="btn btn-primary" style="margin-top:20px;"></button>
+            </div>
+          </form>
+        </div>
+
+      <div class="card">
+        <h3 id="staffListTitle" style="margin-bottom:10px;"></h3>
+        <div class="table-wrap" id="staffListWrap"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+  <!-- iOS Install Guide Modal -->
+  <div id="iosInstallModal" class="modal-backdrop hidden">
+    <div class="modal-card card">
+      <h3 id="iosInstallTitle"></h3>
+      <p id="iosInstallSteps" class="muted" style="white-space:pre-line;font-size:14.5px;color:var(--text);"></p>
+      <button type="button" id="btnCloseIosInstall" class="btn btn-primary btn-block"></button>
+    </div>
+  </div>
+
+  <!-- Fixed Native-Style Mobile Bottom Navigation -->
+  <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Mobile Navigation"></nav>
+
+  <script src="./app.js"></script>
+</body>
+</html>
