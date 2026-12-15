@@ -348,7 +348,10 @@ const state = {
     status: '',
     dept: '',
     search: ''
-  }
+  },
+  draftInputs: {},
+  lastVisitsSig: '',
+  pendingRenderAfterBlur: false
 };
 
 const $ = (id) => document.getElementById(id);
@@ -693,15 +696,21 @@ function renderStaffDashboard() {
             ? `<span class="badge-xs st-approved">${v.meetingRoom ? `📍${esc(v.meetingRoom)}` : ''}${v.meetingRoom && v.badgeNumber ? ' ' : ''}${v.badgeNumber ? `🪪${esc(v.badgeNumber)}` : ''}</span>`
             : '';
 
+        const draft = state.draftInputs[v.id] || {};
+        const valRoom = draft.meetingRoom !== undefined ? draft.meetingRoom : (v.meetingRoom || '');
+        const valBadge = draft.badgeNumber !== undefined ? draft.badgeNumber : (v.badgeNumber || '');
+        const valRecNote = draft.receptionNote !== undefined ? draft.receptionNote : (v.receptionNote || v.departmentNote || '');
+        const valDeptNote = draft.departmentNote !== undefined ? draft.departmentNote : (v.departmentNote || '');
+
         const actionsHtml =
           v.status === 'checked_out'
             ? ''
             : canIssuePass
             ? `
               <div class="action-panel" data-visit-actions="${esc(v.id)}">
-                <input type="text" class="inline-input" data-field="meetingRoom" value="${esc(v.meetingRoom)}" placeholder="${esc(t('roomPh'))}" />
-                <input type="text" class="inline-badge-input" data-field="badgeNumber" value="${esc(v.badgeNumber)}" placeholder="${esc(t('badgePh'))}" />
-                <input type="text" class="inline-note" data-field="receptionNote" value="${esc(v.receptionNote || v.departmentNote)}" placeholder="${esc(t('notePh'))}" />
+                <input type="text" class="inline-input" data-field="meetingRoom" value="${esc(valRoom)}" placeholder="${esc(t('roomPh'))}" />
+                <input type="text" class="inline-badge-input" data-field="badgeNumber" value="${esc(valBadge)}" placeholder="${esc(t('badgePh'))}" />
+                <input type="text" class="inline-note" data-field="receptionNote" value="${esc(valRecNote)}" placeholder="${esc(t('notePh'))}" />
                 ${v.status === 'pending' ? `<button type="button" class="btn btn-info btn-xs" data-set-status="checking" data-id="${esc(v.id)}">📞 ${esc(t('btnAskDept'))}</button>` : ''}
                 ${v.status !== 'approved' ? `<button type="button" class="btn btn-success btn-xs" data-set-status="approved" data-id="${esc(v.id)}">✅ ${esc(t('btnApprove'))}</button>` : ''}
                 ${v.status !== 'declined' && v.status !== 'approved' ? `<button type="button" class="btn btn-danger btn-xs" data-set-status="declined" data-id="${esc(v.id)}">⏳ ${esc(t('btnDecline'))}</button>` : ''}
@@ -710,8 +719,8 @@ function renderStaffDashboard() {
             `
             : `
               <div class="action-panel" data-visit-actions="${esc(v.id)}">
-                <input type="text" class="inline-input" data-field="meetingRoom" value="${esc(v.meetingRoom)}" placeholder="${esc(t('roomPh'))}" />
-                <input type="text" class="inline-note" data-field="departmentNote" value="${esc(v.departmentNote)}" placeholder="${esc(t('notePh'))}" />
+                <input type="text" class="inline-input" data-field="meetingRoom" value="${esc(valRoom)}" placeholder="${esc(t('roomPh'))}" />
+                <input type="text" class="inline-note" data-field="departmentNote" value="${esc(valDeptNote)}" placeholder="${esc(t('notePh'))}" />
                 ${v.status !== 'dept_ready' && v.status !== 'approved' ? `<button type="button" class="btn btn-purple btn-xs" data-set-status="dept_ready" data-id="${esc(v.id)}">✅ ${esc(t('btnDeptReady'))}</button>` : ''}
                 ${v.status !== 'declined' && v.status !== 'approved' ? `<button type="button" class="btn btn-danger btn-xs" data-set-status="declined" data-id="${esc(v.id)}">⏳ ${esc(t('btnDecline'))}</button>` : ''}
               </div>
@@ -864,7 +873,7 @@ async function pollGuestPass() {
   }
 }
 
-async function pollStaffVisits() {
+async function pollStaffVisits(forceRender = false) {
   if (!state.staff || state.mode !== 'staff') return;
   try {
     const visits = await api('/api/staff/visits');
@@ -874,7 +883,28 @@ async function pollStaffVisits() {
     }
     state.knownPendingCount = pendingNow;
     state.visits = visits;
-    renderStaffDashboard();
+
+    const sig = JSON.stringify(visits);
+    const changed = sig !== state.lastVisitsSig;
+    state.lastVisitsSig = sig;
+
+    // Never wipe/re-render the queue DOM while receptionist is actively typing in an inline input
+    const activeEl = document.activeElement;
+    const isTypingInQueue = Boolean(
+      activeEl &&
+      (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') &&
+      $('visitsQueueList')?.contains(activeEl)
+    );
+
+    if (isTypingInQueue && !forceRender) {
+      if (changed) state.pendingRenderAfterBlur = true;
+      return;
+    }
+
+    if (changed || forceRender) {
+      state.pendingRenderAfterBlur = false;
+      renderStaffDashboard();
+    }
   } catch {}
 }
 
@@ -1049,6 +1079,33 @@ $('fStatus').addEventListener('change', (e) => { state.filters.status = e.target
 $('fDept').addEventListener('change', (e) => { state.filters.dept = e.target.value; renderStaffDashboard(); });
 $('fSearch').addEventListener('input', (e) => { state.filters.search = e.target.value; renderStaffDashboard(); });
 
+// Preserve typed Room / Badge / Note drafts so background polling never erases staff input
+$('visitsQueueList').addEventListener('input', (e) => {
+  const inp = e.target.closest('input[data-field]');
+  if (!inp) return;
+  const panel = inp.closest('[data-visit-actions]');
+  const visitId = panel?.dataset?.visitActions;
+  if (!visitId) return;
+  if (!state.draftInputs[visitId]) state.draftInputs[visitId] = {};
+  state.draftInputs[visitId][inp.dataset.field] = inp.value;
+});
+
+$('visitsQueueList').addEventListener('focusout', () => {
+  if (!state.pendingRenderAfterBlur) return;
+  setTimeout(() => {
+    const activeEl = document.activeElement;
+    const stillTyping = Boolean(
+      activeEl &&
+      (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') &&
+      $('visitsQueueList')?.contains(activeEl)
+    );
+    if (!stillTyping && state.pendingRenderAfterBlur) {
+      state.pendingRenderAfterBlur = false;
+      renderStaffDashboard();
+    }
+  }, 150);
+});
+
 // Staff Visit Action Buttons (Checking / Dept Ready / Approve / Decline / Check Out)
 $('visitsQueueList').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-set-status]');
@@ -1069,8 +1126,9 @@ $('visitsQueueList').addEventListener('click', async (e) => {
       method: 'PATCH',
       body: JSON.stringify(body)
     });
+    delete state.draftInputs[visitId];
     showToast(t('updatedOk'));
-    await pollStaffVisits();
+    await pollStaffVisits(true);
   } catch (err) {
     showToast(err.message, true);
   }
