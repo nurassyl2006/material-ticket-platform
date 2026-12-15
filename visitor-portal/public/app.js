@@ -680,14 +680,18 @@ function renderStaffDashboard() {
         const timeOut = v.checkedOutAt ? v.checkedOutAt.slice(11, 16) : '';
         const returningHtml =
           v.previousVisits > 0
-            ? `<span class="badge st-checking">${esc(t('returningBadge').replace('{n}', v.previousVisits))}</span>`
+            ? `<span class="badge-xs st-checking" title="${esc(t('returningBadge').replace('{n}', v.previousVisits))}">↻${v.previousVisits}</span>`
             : '';
         const typeHtml = v.isParent
-          ? `<span class="badge st-approved">👨‍👩‍👧 ${esc(t('parentTag'))}: ${esc(v.childName)} (${esc(v.childClass)})</span>`
-          : `<span class="badge st-checked_out">🏢 ${esc(t('guestTag'))}${v.organization ? `: ${esc(v.organization)}` : ''}</span>`;
+          ? `<span class="badge-xs st-approved">👨‍👩‍👧 ${esc(v.childName)} (${esc(v.childClass)})</span>`
+          : `<span class="badge-xs st-checked_out">🏢 ${esc(v.organization || t('guestTag'))}</span>`;
         const deptReadyHtml = v.departmentReady
-          ? `<span class="badge st-dept_ready">✅ ${esc(t('deptReadyConfirmed'))}${v.departmentReadyBy ? ` (${esc(v.departmentReadyBy)})` : ''}</span>`
+          ? `<span class="badge-xs st-dept_ready">✅ ${esc(t('deptReadyConfirmed'))}</span>`
           : '';
+        const roomBadgeChip =
+          v.meetingRoom || v.badgeNumber
+            ? `<span class="badge-xs st-approved">${v.meetingRoom ? `📍${esc(v.meetingRoom)}` : ''}${v.meetingRoom && v.badgeNumber ? ' ' : ''}${v.badgeNumber ? `🪪${esc(v.badgeNumber)}` : ''}</span>`
+            : '';
 
         const actionsHtml =
           v.status === 'checked_out'
@@ -696,49 +700,47 @@ function renderStaffDashboard() {
             ? `
               <div class="action-panel" data-visit-actions="${esc(v.id)}">
                 <input type="text" class="inline-input" data-field="meetingRoom" value="${esc(v.meetingRoom)}" placeholder="${esc(t('roomPh'))}" />
-                <input type="text" class="inline-input" data-field="badgeNumber" value="${esc(v.badgeNumber)}" placeholder="${esc(t('badgePh'))}" />
+                <input type="text" class="inline-badge-input" data-field="badgeNumber" value="${esc(v.badgeNumber)}" placeholder="${esc(t('badgePh'))}" />
                 <input type="text" class="inline-note" data-field="receptionNote" value="${esc(v.receptionNote || v.departmentNote)}" placeholder="${esc(t('notePh'))}" />
-                ${v.status === 'pending' ? `<button type="button" class="btn btn-info btn-sm" data-set-status="checking" data-id="${esc(v.id)}">📞 ${esc(t('btnAskDept'))}</button>` : ''}
-                ${v.status !== 'approved' ? `<button type="button" class="btn btn-success btn-sm" data-set-status="approved" data-id="${esc(v.id)}">✅ ${esc(t('btnApprove'))}</button>` : ''}
-                ${v.status !== 'declined' && v.status !== 'approved' ? `<button type="button" class="btn btn-danger btn-sm" data-set-status="declined" data-id="${esc(v.id)}">⏳ ${esc(t('btnDecline'))}</button>` : ''}
-                ${v.status === 'approved' ? `<button type="button" class="btn btn-outline btn-sm" data-set-status="checked_out" data-id="${esc(v.id)}">🚪 ${esc(t('btnCheckOut'))}</button>` : ''}
+                ${v.status === 'pending' ? `<button type="button" class="btn btn-info btn-xs" data-set-status="checking" data-id="${esc(v.id)}">📞 ${esc(t('btnAskDept'))}</button>` : ''}
+                ${v.status !== 'approved' ? `<button type="button" class="btn btn-success btn-xs" data-set-status="approved" data-id="${esc(v.id)}">✅ ${esc(t('btnApprove'))}</button>` : ''}
+                ${v.status !== 'declined' && v.status !== 'approved' ? `<button type="button" class="btn btn-danger btn-xs" data-set-status="declined" data-id="${esc(v.id)}">⏳ ${esc(t('btnDecline'))}</button>` : ''}
+                ${v.status === 'approved' ? `<button type="button" class="btn btn-outline btn-xs" data-set-status="checked_out" data-id="${esc(v.id)}">🚪 ${esc(t('btnCheckOut'))}</button>` : ''}
               </div>
             `
             : `
               <div class="action-panel" data-visit-actions="${esc(v.id)}">
                 <input type="text" class="inline-input" data-field="meetingRoom" value="${esc(v.meetingRoom)}" placeholder="${esc(t('roomPh'))}" />
                 <input type="text" class="inline-note" data-field="departmentNote" value="${esc(v.departmentNote)}" placeholder="${esc(t('notePh'))}" />
-                ${v.status !== 'dept_ready' && v.status !== 'approved' ? `<button type="button" class="btn btn-purple btn-sm" data-set-status="dept_ready" data-id="${esc(v.id)}">✅ ${esc(t('btnDeptReady'))}</button>` : ''}
-                ${v.status !== 'declined' && v.status !== 'approved' ? `<button type="button" class="btn btn-danger btn-sm" data-set-status="declined" data-id="${esc(v.id)}">⏳ ${esc(t('btnDecline'))}</button>` : ''}
+                ${v.status !== 'dept_ready' && v.status !== 'approved' ? `<button type="button" class="btn btn-purple btn-xs" data-set-status="dept_ready" data-id="${esc(v.id)}">✅ ${esc(t('btnDeptReady'))}</button>` : ''}
+                ${v.status !== 'declined' && v.status !== 'approved' ? `<button type="button" class="btn btn-danger btn-xs" data-set-status="declined" data-id="${esc(v.id)}">⏳ ${esc(t('btnDecline'))}</button>` : ''}
               </div>
             `;
 
+        const reasonFull = v.notes ? `${v.reason} (${v.notes})` : v.reason;
+
         return `
           <article class="card visit-card border-${esc(v.status)}">
-            <div class="row-wrap" style="justify-content:space-between;">
-              <div class="row-wrap">
-                <strong style="font-size:17px;">${esc(v.visitCode)}</strong>
-                <strong style="font-size:16px;">${esc(v.fullName)}</strong>
-                <a class="muted" style="margin:0;text-decoration:none;font-weight:600;color:var(--primary);" href="tel:${esc(v.phone)}">📞 ${esc(v.phone)}</a>
+            <div class="visit-line-top">
+              <div class="visit-main-info">
+                <span class="visit-code-sm">${esc(v.visitCode)}</span>
+                <span class="visit-name-sm">${esc(v.fullName)}</span>
+                <a class="visit-phone-sm" href="tel:${esc(v.phone)}">📞 ${esc(v.phone)}</a>
                 ${typeHtml}
                 ${returningHtml}
                 ${deptReadyHtml}
+                <span class="visit-meta-inline">
+                  <span>→ <strong>${esc(deptName(v.department))}</strong>${v.hostName ? ` (${esc(v.hostName)})` : ''}</span>
+                  <span>•</span>
+                  <span class="visit-reason-text" title="${esc(reasonFull)}">${esc(reasonFull)}</span>
+                </span>
+                ${roomBadgeChip}
               </div>
-              <div class="row-wrap">
-                <span class="muted" style="margin:0;">🕒 ${esc(timeIn)}${timeOut ? ` → ${esc(timeOut)}` : ''}</span>
-                <span class="badge st-${esc(v.status)}">${esc(t(`st_${v.status}`))}</span>
+              <div class="visit-right-meta">
+                <span class="visit-time-sm">🕒 ${esc(timeIn)}${timeOut ? `→${esc(timeOut)}` : ''}</span>
+                <span class="badge-xs st-${esc(v.status)}">${esc(t(`st_${v.status}`))}</span>
               </div>
             </div>
-
-            <div class="visit-grid">
-              <div><strong>${esc(t('department').replace(' *', ''))}:</strong> ${esc(deptName(v.department))}</div>
-              <div><strong>${esc(t('hostName'))}:</strong> ${esc(v.hostName || '—')}</div>
-              <div><strong>${esc(t('reason').replace(' *', ''))}:</strong> ${esc(v.reason)}</div>
-              ${v.notes ? `<div><strong>${esc(t('notes'))}:</strong> ${esc(v.notes)}</div>` : ''}
-              ${v.meetingRoom ? `<div><strong>${esc(t('roomLabel'))}:</strong> ${esc(v.meetingRoom)}</div>` : ''}
-              ${v.badgeNumber ? `<div><strong>${esc(t('badgeLabel'))}:</strong> ${esc(v.badgeNumber)}</div>` : ''}
-            </div>
-
             ${actionsHtml}
           </article>
         `;

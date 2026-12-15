@@ -1,4 +1,4 @@
-const CACHE_NAME = 'school-visitors-v2';
+const CACHE_NAME = 'school-visitors-v3';
 const SHELL_ASSETS = ['./', './index.html', './styles.css', './app.js', './icon.svg', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
