@@ -56,7 +56,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: '512kb' }));
+app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // -------------------------------------------------------------
@@ -121,6 +121,18 @@ function hashToken(token) {
 function clampStr(val, max = 200) {
   if (val === undefined || val === null) return '';
   return String(val).trim().slice(0, max);
+}
+
+function sanitizePhotos(input, maxCount = 6) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  for (const item of input) {
+    if (out.length >= maxCount) break;
+    if (typeof item === 'string' && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(item) && item.length <= 1_500_000) {
+      out.push(item);
+    }
+  }
+  return out;
 }
 
 // -------------------------------------------------------------
@@ -344,6 +356,7 @@ function formatCourse(db, c) {
   const maxSeats = Math.max(1, Number(c.maxSeats) || 15);
   return {
     ...c,
+    photos: Array.isArray(c.photos) ? c.photos : [],
     maxSeats,
     takenSeats,
     freeSeats: Math.max(0, maxSeats - takenSeats)
@@ -511,6 +524,7 @@ app.post('/api/courses', (req, res) => {
     detailsRu: clampStr(b.detailsRu, 4000),
     detailsKk: clampStr(b.detailsKk, 4000),
     detailsEn: clampStr(b.detailsEn, 4000),
+    photos: sanitizePhotos(b.photos, 6),
     teacher: clampStr(b.teacher, 120),
     schedule: clampStr(b.schedule, 120),
     grades: clampStr(b.grades, 40),
@@ -542,6 +556,7 @@ app.put('/api/courses/:id', (req, res) => {
   if (b.detailsRu !== undefined) course.detailsRu = clampStr(b.detailsRu, 4000);
   if (b.detailsKk !== undefined) course.detailsKk = clampStr(b.detailsKk, 4000);
   if (b.detailsEn !== undefined) course.detailsEn = clampStr(b.detailsEn, 4000);
+  if (b.photos !== undefined) course.photos = sanitizePhotos(b.photos, 6);
   if (b.teacher !== undefined) course.teacher = clampStr(b.teacher, 120);
   if (b.schedule !== undefined) course.schedule = clampStr(b.schedule, 120);
   if (b.grades !== undefined) course.grades = clampStr(b.grades, 40);

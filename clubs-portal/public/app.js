@@ -92,6 +92,8 @@ const T = {
     moreInfo: 'Подробнее',
     additionalInfoTitle: 'Дополнительная информация о кружке',
     noAdditionalInfo: 'Дополнительная информация пока не добавлена.',
+    adminPhotos: 'Фотографии кружка (до 6 фото)',
+    photosMaxHint: 'Можно добавить максимум 6 фотографий для одного кружка.',
     iosInstallTitle: 'Установить на iPhone / iPad',
     iosInstallSteps: '1. Нажмите кнопку «Поделиться» (⬆️) внизу экрана Safari.\n2. Выберите «На экран „Домой“» (Add to Home Screen).\n3. Нажмите «Добавить» — иконка появится на главном экране как обычное приложение!'
   },
@@ -186,6 +188,8 @@ const T = {
     moreInfo: 'Толығырақ',
     additionalInfoTitle: 'Үйірме туралы қосымша ақпарат',
     noAdditionalInfo: 'Қосымша ақпарат әзірге қосылмаған.',
+    adminPhotos: 'Үйірме фотосуреттері (6 фотоға дейін)',
+    photosMaxHint: 'Бір үйірмеге ең көбі 6 фото қосуға болады.',
     iosInstallTitle: 'iPhone / iPad-қа орнату',
     iosInstallSteps: '1. Safari төменгі жағындағы «Бөлісу» (⬆️) батырмасын басыңыз.\n2. «Басты экранға қосу» (Add to Home Screen) тармағын таңдаңыз.\n3. «Қосу» батырмасын басыңыз — қосымша белгішесі басты экранда пайда болады!'
   },
@@ -280,6 +284,8 @@ const T = {
     moreInfo: 'More Info',
     additionalInfoTitle: 'Additional Course Information',
     noAdditionalInfo: 'No additional details added yet.',
+    adminPhotos: 'Course Photos (up to 6 images)',
+    photosMaxHint: 'You can add up to 6 photos per course.',
     iosInstallTitle: 'Install on iPhone / iPad',
     iosInstallSteps: '1. Tap the Share button (⬆️) at the bottom of Safari.\n2. Scroll down and tap "Add to Home Screen".\n3. Tap "Add" — the app icon will appear on your home screen!'
   }
@@ -400,6 +406,7 @@ function renderStaticTexts() {
   $('lblAdminGrades').textContent = t('grades');
   $('lblAdminSeats').textContent = t('maxSeats');
   $('lblAdminActive').textContent = t('courseActive');
+  $('lblAdminPhotos').textContent = t('adminPhotos');
   $('btnSaveCourse').textContent = t('saveCourse');
   $('adminRegsHeading').textContent = t('adminRegsHeading');
   $('btnExportCsv').textContent = t('exportExcel');
@@ -587,6 +594,60 @@ function openEditRegForm(regId) {
   showTab('form');
 }
 
+let adminDraftPhotos = [];
+
+function renderAdminPhotoPreviews() {
+  const wrap = $('cPhotosPreview');
+  if (!adminDraftPhotos.length) {
+    wrap.innerHTML = '';
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  wrap.innerHTML = adminDraftPhotos
+    .map(
+      (src, idx) => `
+      <div class="photo-thumb-item">
+        <img src="${src}" alt="Course preview ${idx + 1}" />
+        <button type="button" class="photo-remove-btn" data-remove-photo="${idx}" aria-label="Remove">✕</button>
+      </div>
+    `
+    )
+    .join('');
+}
+
+function compressImageFile(file, maxDim = 1000, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.onload = () => {
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) {
+            h = Math.round((h * maxDim) / w);
+            w = maxDim;
+          } else {
+            w = Math.round((w * maxDim) / h);
+            h = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function loadCourseIntoAdminForm(courseId) {
   const c = state.courses.find((x) => x.id === courseId);
   if (!c) return;
@@ -606,6 +667,9 @@ function loadCourseIntoAdminForm(courseId) {
   $('cGrades').value = c.grades || '';
   $('cMaxSeats').value = c.maxSeats || 20;
   $('cActive').checked = c.active !== false;
+  adminDraftPhotos = Array.isArray(c.photos) ? [...c.photos] : [];
+  $('cPhotosInput').value = '';
+  renderAdminPhotoPreviews();
   showTab('admin');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -617,13 +681,45 @@ function resetCourseForm() {
   });
   $('cMaxSeats').value = 20;
   $('cActive').checked = true;
+  adminDraftPhotos = [];
+  $('cPhotosInput').value = '';
+  renderAdminPhotoPreviews();
 }
 
 let activeInfoCourseId = '';
+let activeInfoPhotos = [];
+function renderCourseInfoGallery(selectedIdx = 0) {
+  const gallery = $('ciGallery');
+  if (!activeInfoPhotos.length) {
+    gallery.classList.add('hidden');
+    return;
+  }
+  gallery.classList.remove('hidden');
+  const idx = Math.max(0, Math.min(activeInfoPhotos.length - 1, selectedIdx));
+  $('ciMainPhoto').src = activeInfoPhotos[idx];
+  const thumbs = $('ciThumbs');
+  if (activeInfoPhotos.length <= 1) {
+    thumbs.innerHTML = '';
+    thumbs.classList.add('hidden');
+  } else {
+    thumbs.classList.remove('hidden');
+    thumbs.innerHTML = activeInfoPhotos
+      .map(
+        (src, i) => `
+        <button type="button" class="ci-thumb-btn ${i === idx ? 'active' : ''}" data-ci-photo="${i}">
+          <img src="${src}" alt="Photo ${i + 1}" />
+        </button>
+      `
+      )
+      .join('');
+  }
+}
+
 function openCourseInfoModal(courseId) {
   const c = state.courses.find((x) => x.id === courseId);
   if (!c) return;
   activeInfoCourseId = c.id;
+  activeInfoPhotos = Array.isArray(c.photos) ? c.photos : [];
 
   $('ciTitle').textContent = courseTitle(c);
   const badge = $('ciSeatsBadge');
@@ -638,11 +734,13 @@ function openCourseInfoModal(courseId) {
     badge.textContent = t('full');
   }
 
+  renderCourseInfoGallery(0);
+
   $('ciMeta').innerHTML = `
     <div><strong>${esc(t('teacher'))}:</strong> ${esc(c.teacher)}</div>
     <div><strong>${esc(t('schedule'))}:</strong> ${esc(c.schedule)}</div>
     ${c.grades ? `<div><strong>${esc(t('grades'))}:</strong> ${esc(c.grades)}</div>` : ''}
-    <div><strong>${esc(t('price') || 'Price')}:</strong> <span class="price-tag">${esc(c.price)}</span></div>
+    <div><strong>${esc(t('price'))}:</strong> <span class="price-tag">${esc(c.price)}</span></div>
   `;
 
   const desc = courseDesc(c);
@@ -690,9 +788,20 @@ function renderCourses() {
           ? `<span class="badge badge-ok">${esc(t('freePlaces'))}: ${c.freeSeats} / ${c.maxSeats}</span>`
           : `<span class="badge badge-full">${esc(t('full'))}</span>`;
 
+      const photos = Array.isArray(c.photos) ? c.photos : [];
+      const coverHtml = photos.length
+        ? `
+          <div class="course-cover-wrap" data-course-info="${esc(c.id)}">
+            <img class="course-cover-img" src="${photos[0]}" alt="${esc(courseTitle(c))}" loading="lazy" />
+            ${photos.length > 1 ? `<span class="course-photo-count">📷 ${photos.length}</span>` : ''}
+          </div>
+        `
+        : '';
+
       return `
         <article class="card course-card">
           <div>
+            ${coverHtml}
             <div class="course-top">
               <div class="course-title">${esc(courseTitle(c))}</div>
               ${seatBadge}
@@ -709,7 +818,7 @@ function renderCourses() {
           <div class="course-footer">
             <div class="price-tag">${esc(c.price)}</div>
             <div class="row-wrap">
-              ${courseDetails(c) ? `<button type="button" class="btn btn-outline btn-sm" data-course-info="${esc(c.id)}">ℹ️ ${esc(t('moreInfo'))}</button>` : ''}
+              <button type="button" class="btn btn-info-soft btn-sm" data-course-info="${esc(c.id)}">ℹ️ ${esc(t('moreInfo'))}</button>
               ${c.active !== false && c.freeSeats > 0 ? `<button type="button" class="btn btn-primary btn-sm" data-enroll="${esc(c.id)}">${esc(t('enroll'))}</button>` : ''}
               ${isAdmin ? `<button type="button" class="btn btn-outline btn-sm" data-edit-course="${esc(c.id)}">${esc(t('edit'))}</button>` : ''}
             </div>
@@ -1027,6 +1136,7 @@ $('courseForm').addEventListener('submit', async (e) => {
     detailsRu: $('cDetailsRu').value,
     detailsKk: $('cDetailsKk').value,
     detailsEn: $('cDetailsEn').value,
+    photos: adminDraftPhotos,
     teacher: $('cTeacher').value,
     schedule: $('cSchedule').value,
     price: $('cPrice').value,
@@ -1050,11 +1160,41 @@ $('courseForm').addEventListener('submit', async (e) => {
 
 $('btnResetCourseForm').addEventListener('click', resetCourseForm);
 
+$('cPhotosInput').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  for (const file of files) {
+    if (adminDraftPhotos.length >= 6) {
+      showToast(t('photosMaxHint'), true);
+      break;
+    }
+    try {
+      const dataUrl = await compressImageFile(file);
+      adminDraftPhotos.push(dataUrl);
+    } catch {}
+  }
+  $('cPhotosInput').value = '';
+  renderAdminPhotoPreviews();
+});
+
+$('cPhotosPreview').addEventListener('click', (e) => {
+  const rmBtn = e.target.closest('button[data-remove-photo]');
+  if (!rmBtn) return;
+  adminDraftPhotos.splice(Number(rmBtn.dataset.removePhoto), 1);
+  renderAdminPhotoPreviews();
+});
+
+$('ciThumbs').addEventListener('click', (e) => {
+  const thumbBtn = e.target.closest('button[data-ci-photo]');
+  if (!thumbBtn) return;
+  renderCourseInfoGallery(Number(thumbBtn.dataset.ciPhoto));
+});
+
 // Delegated click handlers for dynamic buttons
 document.body.addEventListener('click', async (e) => {
-  const infoBtn = e.target.closest('button[data-course-info]');
-  if (infoBtn) {
-    openCourseInfoModal(infoBtn.dataset.courseInfo);
+  const infoTrigger = e.target.closest('[data-course-info]');
+  if (infoTrigger) {
+    openCourseInfoModal(infoTrigger.dataset.courseInfo);
     return;
   }
 
