@@ -20,6 +20,7 @@ const T = {
     coursesHint: 'Оплата производится отдельно через бухгалтерию школы после записи.',
     teacher: 'Преподаватель',
     schedule: 'Расписание',
+    price: 'Цена',
     grades: 'Классы',
     freePlaces: 'Свободно мест',
     full: 'Мест нет',
@@ -88,6 +89,9 @@ const T = {
     navMyShort: 'Мои записи',
     navAdminShort: 'Админ',
     closeBtn: 'Закрыть',
+    moreInfo: 'Подробнее',
+    additionalInfoTitle: 'Дополнительная информация о кружке',
+    noAdditionalInfo: 'Дополнительная информация пока не добавлена.',
     iosInstallTitle: 'Установить на iPhone / iPad',
     iosInstallSteps: '1. Нажмите кнопку «Поделиться» (⬆️) внизу экрана Safari.\n2. Выберите «На экран „Домой“» (Add to Home Screen).\n3. Нажмите «Добавить» — иконка появится на главном экране как обычное приложение!'
   },
@@ -110,6 +114,7 @@ const T = {
     coursesHint: 'Төлем тіркелгеннен кейін мектеп бухгалтериясы арқылы бөлек жүргізіледі.',
     teacher: 'Оқытушы',
     schedule: 'Кесте',
+    price: 'Бағасы',
     grades: 'Сыныптар',
     freePlaces: 'Бос орындар',
     full: 'Орын жоқ',
@@ -178,6 +183,9 @@ const T = {
     navMyShort: 'Жазбалар',
     navAdminShort: 'Әкімші',
     closeBtn: 'Жабу',
+    moreInfo: 'Толығырақ',
+    additionalInfoTitle: 'Үйірме туралы қосымша ақпарат',
+    noAdditionalInfo: 'Қосымша ақпарат әзірге қосылмаған.',
     iosInstallTitle: 'iPhone / iPad-қа орнату',
     iosInstallSteps: '1. Safari төменгі жағындағы «Бөлісу» (⬆️) батырмасын басыңыз.\n2. «Басты экранға қосу» (Add to Home Screen) тармағын таңдаңыз.\n3. «Қосу» батырмасын басыңыз — қосымша белгішесі басты экранда пайда болады!'
   },
@@ -200,6 +208,7 @@ const T = {
     coursesHint: 'Payment is arranged separately with school accounting after registration.',
     teacher: 'Teacher',
     schedule: 'Schedule',
+    price: 'Price',
     grades: 'Grades',
     freePlaces: 'Free places',
     full: 'Full',
@@ -268,6 +277,9 @@ const T = {
     navMyShort: 'My Sign-ups',
     navAdminShort: 'Admin',
     closeBtn: 'Close',
+    moreInfo: 'More Info',
+    additionalInfoTitle: 'Additional Course Information',
+    noAdditionalInfo: 'No additional details added yet.',
     iosInstallTitle: 'Install on iPhone / iPad',
     iosInstallSteps: '1. Tap the Share button (⬆️) at the bottom of Safari.\n2. Scroll down and tap "Add to Home Screen".\n3. Tap "Add" — the app icon will appear on your home screen!'
   }
@@ -302,6 +314,13 @@ function courseDesc(c) {
   if (state.lang === 'kk') return c.descKk || c.descRu || '';
   if (state.lang === 'en') return c.descEn || c.descRu || '';
   return c.descRu || '';
+}
+
+function courseDetails(c) {
+  if (!c) return '';
+  if (state.lang === 'kk') return c.detailsKk || c.detailsRu || c.detailsEn || '';
+  if (state.lang === 'en') return c.detailsEn || c.detailsRu || c.detailsKk || '';
+  return c.detailsRu || c.detailsKk || c.detailsEn || '';
 }
 
 let toastTimer = null;
@@ -402,6 +421,9 @@ function renderStaticTexts() {
   $('iosInstallTitle').textContent = t('iosInstallTitle');
   $('iosInstallSteps').textContent = t('iosInstallSteps');
   $('btnCloseIosInstall').textContent = t('closeBtn');
+  $('btnCloseCourseInfo').textContent = t('closeBtn');
+  $('btnCiEnroll').textContent = t('enroll');
+  $('ciDetailsHeading').textContent = t('additionalInfoTitle');
 }
 
 function setAuthMode(mode) {
@@ -575,6 +597,9 @@ function loadCourseIntoAdminForm(courseId) {
   $('cDescRu').value = c.descRu || '';
   $('cDescKk').value = c.descKk || '';
   $('cDescEn').value = c.descEn || '';
+  $('cDetailsRu').value = c.detailsRu || '';
+  $('cDetailsKk').value = c.detailsKk || '';
+  $('cDetailsEn').value = c.detailsEn || '';
   $('cTeacher').value = c.teacher || '';
   $('cSchedule').value = c.schedule || '';
   $('cPrice').value = c.price || '';
@@ -587,11 +612,51 @@ function loadCourseIntoAdminForm(courseId) {
 
 function resetCourseForm() {
   $('editCourseId').value = '';
-  ['cNameRu', 'cNameKk', 'cNameEn', 'cDescRu', 'cDescKk', 'cDescEn', 'cTeacher', 'cSchedule', 'cPrice', 'cGrades'].forEach((id) => {
+  ['cNameRu', 'cNameKk', 'cNameEn', 'cDescRu', 'cDescKk', 'cDescEn', 'cDetailsRu', 'cDetailsKk', 'cDetailsEn', 'cTeacher', 'cSchedule', 'cPrice', 'cGrades'].forEach((id) => {
     $(id).value = '';
   });
   $('cMaxSeats').value = 20;
   $('cActive').checked = true;
+}
+
+let activeInfoCourseId = '';
+function openCourseInfoModal(courseId) {
+  const c = state.courses.find((x) => x.id === courseId);
+  if (!c) return;
+  activeInfoCourseId = c.id;
+
+  $('ciTitle').textContent = courseTitle(c);
+  const badge = $('ciSeatsBadge');
+  if (c.active === false) {
+    badge.className = 'badge badge-warn';
+    badge.textContent = t('hidden');
+  } else if (c.freeSeats > 0) {
+    badge.className = 'badge badge-ok';
+    badge.textContent = `${t('freePlaces')}: ${c.freeSeats} / ${c.maxSeats}`;
+  } else {
+    badge.className = 'badge badge-full';
+    badge.textContent = t('full');
+  }
+
+  $('ciMeta').innerHTML = `
+    <div><strong>${esc(t('teacher'))}:</strong> ${esc(c.teacher)}</div>
+    <div><strong>${esc(t('schedule'))}:</strong> ${esc(c.schedule)}</div>
+    ${c.grades ? `<div><strong>${esc(t('grades'))}:</strong> ${esc(c.grades)}</div>` : ''}
+    <div><strong>${esc(t('price') || 'Price')}:</strong> <span class="price-tag">${esc(c.price)}</span></div>
+  `;
+
+  const desc = courseDesc(c);
+  $('ciDesc').textContent = desc;
+  $('ciDesc').classList.toggle('hidden', !desc);
+
+  const details = courseDetails(c);
+  $('ciDetailsHeading').textContent = t('additionalInfoTitle');
+  $('ciDetailsBody').textContent = details || t('noAdditionalInfo');
+  $('ciDetailsWrap').classList.remove('hidden');
+
+  const canEnroll = c.active !== false && c.freeSeats > 0;
+  $('btnCiEnroll').classList.toggle('hidden', !canEnroll);
+  $('courseInfoModal').classList.remove('hidden');
 }
 
 function renderAll() {
@@ -644,6 +709,7 @@ function renderCourses() {
           <div class="course-footer">
             <div class="price-tag">${esc(c.price)}</div>
             <div class="row-wrap">
+              ${courseDetails(c) ? `<button type="button" class="btn btn-outline btn-sm" data-course-info="${esc(c.id)}">ℹ️ ${esc(t('moreInfo'))}</button>` : ''}
               ${c.active !== false && c.freeSeats > 0 ? `<button type="button" class="btn btn-primary btn-sm" data-enroll="${esc(c.id)}">${esc(t('enroll'))}</button>` : ''}
               ${isAdmin ? `<button type="button" class="btn btn-outline btn-sm" data-edit-course="${esc(c.id)}">${esc(t('edit'))}</button>` : ''}
             </div>
@@ -958,6 +1024,9 @@ $('courseForm').addEventListener('submit', async (e) => {
     descRu: $('cDescRu').value,
     descKk: $('cDescKk').value,
     descEn: $('cDescEn').value,
+    detailsRu: $('cDetailsRu').value,
+    detailsKk: $('cDetailsKk').value,
+    detailsEn: $('cDetailsEn').value,
     teacher: $('cTeacher').value,
     schedule: $('cSchedule').value,
     price: $('cPrice').value,
@@ -983,6 +1052,12 @@ $('btnResetCourseForm').addEventListener('click', resetCourseForm);
 
 // Delegated click handlers for dynamic buttons
 document.body.addEventListener('click', async (e) => {
+  const infoBtn = e.target.closest('button[data-course-info]');
+  if (infoBtn) {
+    openCourseInfoModal(infoBtn.dataset.courseInfo);
+    return;
+  }
+
   const enrollBtn = e.target.closest('button[data-enroll]');
   if (enrollBtn) {
     openEnrollForm(enrollBtn.dataset.enroll);
@@ -1151,6 +1226,14 @@ async function handleInstallClick() {
 $('btnInstallApp').addEventListener('click', handleInstallClick);
 $('btnMobileInstall').addEventListener('click', handleInstallClick);
 $('btnCloseIosInstall').addEventListener('click', () => $('iosInstallModal').classList.add('hidden'));
+$('btnCloseCourseInfo').addEventListener('click', () => $('courseInfoModal').classList.add('hidden'));
+$('courseInfoModal').addEventListener('click', (e) => {
+  if (e.target === $('courseInfoModal')) $('courseInfoModal').classList.add('hidden');
+});
+$('btnCiEnroll').addEventListener('click', () => {
+  $('courseInfoModal').classList.add('hidden');
+  if (activeInfoCourseId) openEnrollForm(activeInfoCourseId);
+});
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

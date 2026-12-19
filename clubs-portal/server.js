@@ -508,6 +508,9 @@ app.post('/api/courses', (req, res) => {
     descRu: clampStr(b.descRu, 400),
     descKk: clampStr(b.descKk, 400),
     descEn: clampStr(b.descEn, 400),
+    detailsRu: clampStr(b.detailsRu, 4000),
+    detailsKk: clampStr(b.detailsKk, 4000),
+    detailsEn: clampStr(b.detailsEn, 4000),
     teacher: clampStr(b.teacher, 120),
     schedule: clampStr(b.schedule, 120),
     grades: clampStr(b.grades, 40),
@@ -536,6 +539,9 @@ app.put('/api/courses/:id', (req, res) => {
   if (b.descRu !== undefined) course.descRu = clampStr(b.descRu, 400);
   if (b.descKk !== undefined) course.descKk = clampStr(b.descKk, 400);
   if (b.descEn !== undefined) course.descEn = clampStr(b.descEn, 400);
+  if (b.detailsRu !== undefined) course.detailsRu = clampStr(b.detailsRu, 4000);
+  if (b.detailsKk !== undefined) course.detailsKk = clampStr(b.detailsKk, 4000);
+  if (b.detailsEn !== undefined) course.detailsEn = clampStr(b.detailsEn, 4000);
   if (b.teacher !== undefined) course.teacher = clampStr(b.teacher, 120);
   if (b.schedule !== undefined) course.schedule = clampStr(b.schedule, 120);
   if (b.grades !== undefined) course.grades = clampStr(b.grades, 40);

@@ -96,6 +96,14 @@ if [ -n "$REMOTE_HASH" ] && [ "$LOCAL_HASH" != "$REMOTE_HASH" ]; then
   if command -v pm2 >/dev/null 2>&1 && pm2 describe eduops >/dev/null 2>&1; then
     pm2 reload eduops >> "$LOG_FILE" 2>&1
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] PM2 process 'eduops' reloaded." >> "$LOG_FILE"
+    if pm2 describe school-clubs >/dev/null 2>&1; then
+      pm2 restart school-clubs --update-env >> "$LOG_FILE" 2>&1 || true
+      echo "[$(date '+%Y-%m-%d %H:%M:%S')] PM2 process 'school-clubs' restarted." >> "$LOG_FILE"
+    fi
+    if pm2 describe school-visitors >/dev/null 2>&1; then
+      pm2 restart school-visitors --update-env >> "$LOG_FILE" 2>&1 || true
+      echo "[$(date '+%Y-%m-%d %H:%M:%S')] PM2 process 'school-visitors' restarted." >> "$LOG_FILE"
+    fi
   elif command -v pm2 >/dev/null 2>&1; then
     pm2 restart all >> "$LOG_FILE" 2>&1 || pm2 start server/index.js --name eduops >> "$LOG_FILE" 2>&1
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] PM2 process reloaded." >> "$LOG_FILE"

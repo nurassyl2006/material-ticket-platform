@@ -197,6 +197,20 @@
                 <input id="cDescEn" type="text" maxlength="400" />
               </div>
             </div>
+            <div class="three-col">
+              <div class="field">
+                <label for="cDetailsRu" id="lblDetailsRu">Доп. информация (RU)</label>
+                <textarea id="cDetailsRu" rows="3" maxlength="4000" placeholder="Программа, что принести, кабинет, контакты..."></textarea>
+              </div>
+              <div class="field">
+                <label for="cDetailsKk" id="lblDetailsKk">Қосымша ақпарат (KK)</label>
+                <textarea id="cDetailsKk" rows="3" maxlength="4000" placeholder="Бағдарлама, не әкелу керек, кабинет, байланыс..."></textarea>
+              </div>
+              <div class="field">
+                <label for="cDetailsEn" id="lblDetailsEn">Additional Info (EN)</label>
+                <textarea id="cDetailsEn" rows="3" maxlength="4000" placeholder="Syllabus, what to bring, room, contact notes..."></textarea>
+              </div>
+            </div>
             <div class="four-col">
               <div class="field">
                 <label for="cTeacher" id="lblAdminTeacher"></label>
@@ -251,6 +265,26 @@
       </div>
     </section>
   </main>
+
+  <!-- Course Additional Info Modal -->
+  <div id="courseInfoModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-lg card">
+      <div class="course-top">
+        <h3 id="ciTitle" style="font-size:19px;"></h3>
+        <span id="ciSeatsBadge" class="badge"></span>
+      </div>
+      <div id="ciMeta" class="course-meta"></div>
+      <div id="ciDesc" class="muted" style="margin:0;color:var(--text);"></div>
+      <div id="ciDetailsWrap" class="course-details-box hidden">
+        <div id="ciDetailsHeading" class="course-details-heading"></div>
+        <div id="ciDetailsBody" class="course-details-body"></div>
+      </div>
+      <div class="form-actions" style="justify-content:flex-end;">
+        <button type="button" id="btnCiEnroll" class="btn btn-primary"></button>
+        <button type="button" id="btnCloseCourseInfo" class="btn btn-outline"></button>
+      </div>
+    </div>
+  </div>
 
   <!-- Change Own Password Modal -->
   <div id="pwdModal" class="modal-backdrop hidden">
